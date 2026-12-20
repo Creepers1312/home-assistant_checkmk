@@ -106,7 +106,7 @@ passes, computed from the last poll of your Checkmk site:
    (e.g. `fs_used*` or `re:^if_.*_out$`). Only matching metrics get a
    sensor.
 
-The preview lists up to 20 matches plus "… and N more". Tick **Update
+The preview lists up to 20 matches plus "… and N more". Tick **Update …
 preview instead of continuing** to see the preview for the patterns you
 just typed without leaving the step. After the last step the options
 are saved and the integration reloads.

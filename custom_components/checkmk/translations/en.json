@@ -56,12 +56,12 @@
         "data": {
           "host_include": "Include hosts",
           "host_exclude": "Exclude hosts",
-          "refresh_preview": "Update preview instead of continuing"
+          "refresh_preview": "Update host preview instead of continuing"
         },
         "data_description": {
           "host_include": "Only hosts matching at least one pattern are exposed. Leave empty to include all hosts.",
           "host_exclude": "Hosts matching any pattern are dropped, even when an include pattern would match.",
-          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
+          "refresh_preview": "Tick to see the preview for the host patterns entered above, then untick to continue to the next step."
         }
       },
       "services": {
@@ -70,12 +70,12 @@
         "data": {
           "service_include": "Include services",
           "service_exclude": "Exclude services",
-          "refresh_preview": "Update preview instead of continuing"
+          "refresh_preview": "Update service preview instead of continuing"
         },
         "data_description": {
           "service_include": "Only services whose description matches at least one pattern are exposed. Leave empty to include all services.",
           "service_exclude": "Services whose description matches any pattern are dropped.",
-          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
+          "refresh_preview": "Tick to see the preview for the service patterns entered above, then untick to continue to the next step."
         }
       },
       "metrics": {
@@ -84,12 +84,12 @@
         "data": {
           "metric_include": "Include metrics",
           "metric_exclude": "Exclude metrics",
-          "refresh_preview": "Update preview instead of continuing"
+          "refresh_preview": "Update metric preview instead of continuing"
         },
         "data_description": {
           "metric_include": "Only performance metrics whose name matches at least one pattern get a sensor. Leave empty to include all metrics.",
           "metric_exclude": "Performance metrics whose name matches any pattern get no sensor.",
-          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
+          "refresh_preview": "Tick to see the preview for the metric patterns entered above, then untick to continue to the next step."
         }
       }
     },

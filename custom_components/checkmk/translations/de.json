@@ -56,12 +56,12 @@
         "data": {
           "host_include": "Hosts einschließen",
           "host_exclude": "Hosts ausschließen",
-          "refresh_preview": "Vorschau aktualisieren statt weiter"
+          "refresh_preview": "Host-Vorschau aktualisieren statt weiter"
         },
         "data_description": {
           "host_include": "Nur Hosts, die mindestens einem Muster entsprechen, werden übernommen. Leer = alle Hosts.",
           "host_exclude": "Hosts, die einem Muster entsprechen, werden verworfen - auch wenn ein Include-Muster passen würde.",
-          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Host-Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
         }
       },
       "services": {
@@ -70,12 +70,12 @@
         "data": {
           "service_include": "Services einschließen",
           "service_exclude": "Services ausschließen",
-          "refresh_preview": "Vorschau aktualisieren statt weiter"
+          "refresh_preview": "Service-Vorschau aktualisieren statt weiter"
         },
         "data_description": {
           "service_include": "Nur Services, deren Beschreibung mindestens einem Muster entspricht, werden übernommen. Leer = alle Services.",
           "service_exclude": "Services, deren Beschreibung einem Muster entspricht, werden verworfen.",
-          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Service-Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
         }
       },
       "metrics": {
@@ -84,12 +84,12 @@
         "data": {
           "metric_include": "Metriken einschließen",
           "metric_exclude": "Metriken ausschließen",
-          "refresh_preview": "Vorschau aktualisieren statt weiter"
+          "refresh_preview": "Metrik-Vorschau aktualisieren statt weiter"
         },
         "data_description": {
           "metric_include": "Nur Performance-Metriken, deren Name mindestens einem Muster entspricht, bekommen einen Sensor. Leer = alle Metriken.",
           "metric_exclude": "Performance-Metriken, deren Name einem Muster entspricht, bekommen keinen Sensor.",
-          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Metrik-Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
         }
       }
     },
