@@ -38,27 +38,58 @@
   "options": {
     "step": {
       "init": {
-        "title": "Checkmk options",
-        "description": "Filters take one pattern per line. Plain patterns are shell-style globs (* ? [abc]) matching the whole name; patterns starting with re: are regular expressions (searched anywhere in the name, use ^ and $ to anchor). Empty include means include everything; excludes always win.",
+        "title": "Checkmk options: general",
+        "description": "General settings. The next steps set up host, service and metric filters with a live preview. After saving, the integration reloads and removes entities that no longer match.",
         "data": {
           "scan_interval": "Update interval (seconds)",
           "create_metric_sensors": "Create sensors for service performance metrics",
-          "filter_ignore_case": "Ignore upper/lower case in filters",
-          "host_include": "Include hosts (one pattern per line)",
-          "host_exclude": "Exclude hosts (one pattern per line)",
-          "service_include": "Include services (one pattern per line)",
-          "service_exclude": "Exclude services (one pattern per line)",
-          "metric_include": "Include metrics (one pattern per line)",
-          "metric_exclude": "Exclude metrics (one pattern per line)"
+          "filter_ignore_case": "Ignore upper/lower case in filters"
         },
         "data_description": {
-          "filter_ignore_case": "When enabled, web-* also matches WEB-01. Applies to globs and regular expressions.",
+          "create_metric_sensors": "When disabled, the metric filter step is skipped and all metric sensors are removed on reload.",
+          "filter_ignore_case": "When enabled, web-* also matches WEB-01. Applies to globs and regular expressions."
+        }
+      },
+      "hosts": {
+        "title": "Checkmk options: hosts",
+        "description": "One pattern per line. Plain patterns are shell-style globs (* ? [abc]) matching the whole name; patterns starting with re: are regular expressions (searched anywhere in the name, anchor with ^ and $). Empty include means include everything; excludes always win.\n\n**{count} of {total} hosts pass the filter:**\n{preview}",
+        "data": {
+          "host_include": "Include hosts",
+          "host_exclude": "Exclude hosts",
+          "refresh_preview": "Update preview instead of continuing"
+        },
+        "data_description": {
           "host_include": "Only hosts matching at least one pattern are exposed. Leave empty to include all hosts.",
           "host_exclude": "Hosts matching any pattern are dropped, even when an include pattern would match.",
+          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
+        }
+      },
+      "services": {
+        "title": "Checkmk options: services",
+        "description": "One pattern per line. Plain patterns are shell-style globs (* ? [abc]) matching the whole name; patterns starting with re: are regular expressions (searched anywhere in the name, anchor with ^ and $). Empty include means include everything; excludes always win. Services of excluded hosts are always dropped.\n\n**{count} of {total} services pass the filter:**\n{preview}",
+        "data": {
+          "service_include": "Include services",
+          "service_exclude": "Exclude services",
+          "refresh_preview": "Update preview instead of continuing"
+        },
+        "data_description": {
           "service_include": "Only services whose description matches at least one pattern are exposed. Leave empty to include all services.",
           "service_exclude": "Services whose description matches any pattern are dropped.",
-          "metric_include": "Only performance metrics whose name matches at least one pattern get a sensor, e.g. fs_used* or re:^if_.*_out$. Leave empty to include all metrics.",
-          "metric_exclude": "Performance metrics whose name matches any pattern get no sensor."
+          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
+        }
+      },
+      "metrics": {
+        "title": "Checkmk options: metrics",
+        "description": "One pattern per line. Plain patterns are shell-style globs (* ? [abc]) matching the whole name; patterns starting with re: are regular expressions (searched anywhere in the name, anchor with ^ and $). Empty include means include everything; excludes always win. Patterns match the perfdata metric name, e.g. fs_used* or re:^if_.*_out$.\n\n**{count} of {total} metric names pass the filter:**\n{preview}",
+        "data": {
+          "metric_include": "Include metrics",
+          "metric_exclude": "Exclude metrics",
+          "refresh_preview": "Update preview instead of continuing"
+        },
+        "data_description": {
+          "metric_include": "Only performance metrics whose name matches at least one pattern get a sensor. Leave empty to include all metrics.",
+          "metric_exclude": "Performance metrics whose name matches any pattern get no sensor.",
+          "refresh_preview": "Tick to see the preview for the patterns entered above, then untick to continue to the next step."
         }
       }
     },

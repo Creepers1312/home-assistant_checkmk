@@ -227,3 +227,25 @@ def matches_filter(
     return NameFilter.from_patterns(
         includes, excludes, ignore_case=ignore_case
     ).matches(name)
+
+
+PREVIEW_LIMIT = 20
+
+
+def format_preview(
+    names: Iterable[str],
+    more_template: str,
+    limit: int = PREVIEW_LIMIT,
+) -> str:
+    """Render names as a Markdown list capped at ``limit`` entries.
+
+    ``more_template`` is a translated ``str.format`` template with an ``{n}``
+    field, appended as the last line when entries were cut off. Names are
+    sorted and wrapped in code spans so ``_`` or ``*`` in host and metric
+    names do not turn into Markdown formatting.
+    """
+    ordered = sorted(names)
+    lines = [f"- `{name}`" for name in ordered[:limit]]
+    if len(ordered) > limit:
+        lines.append(f"- {more_template.format(n=len(ordered) - limit)}")
+    return "\n".join(lines) if lines else "-"

@@ -38,27 +38,58 @@
   "options": {
     "step": {
       "init": {
-        "title": "Checkmk-Optionen",
-        "description": "Filter: ein Muster pro Zeile. Normale Muster sind Shell-Globs (* ? [abc]) und müssen den ganzen Namen treffen; Muster mit dem Präfix re: sind reguläre Ausdrücke (Treffer irgendwo im Namen, mit ^ und $ verankern). Leere Include-Liste = alles aufnehmen; Excludes haben immer Vorrang.",
+        "title": "Checkmk-Optionen: Allgemein",
+        "description": "Allgemeine Einstellungen. In den nächsten Schritten folgen Host-, Service- und Metrik-Filter mit Live-Vorschau. Nach dem Speichern wird die Integration neu geladen und Entitäten, die nicht mehr passen, werden entfernt.",
         "data": {
           "scan_interval": "Aktualisierungsintervall (Sekunden)",
           "create_metric_sensors": "Sensoren für Service-Performance-Metriken erstellen",
-          "filter_ignore_case": "Groß-/Kleinschreibung bei Filtern ignorieren",
-          "host_include": "Hosts einschließen (ein Muster pro Zeile)",
-          "host_exclude": "Hosts ausschließen (ein Muster pro Zeile)",
-          "service_include": "Services einschließen (ein Muster pro Zeile)",
-          "service_exclude": "Services ausschließen (ein Muster pro Zeile)",
-          "metric_include": "Metriken einschließen (ein Muster pro Zeile)",
-          "metric_exclude": "Metriken ausschließen (ein Muster pro Zeile)"
+          "filter_ignore_case": "Groß-/Kleinschreibung bei Filtern ignorieren"
         },
         "data_description": {
-          "filter_ignore_case": "Wenn aktiv, trifft web-* auch WEB-01. Gilt für Globs und reguläre Ausdrücke.",
+          "create_metric_sensors": "Wenn deaktiviert, wird der Metrik-Filter übersprungen und alle Metrik-Sensoren werden beim Neuladen entfernt.",
+          "filter_ignore_case": "Wenn aktiv, trifft web-* auch WEB-01. Gilt für Globs und reguläre Ausdrücke."
+        }
+      },
+      "hosts": {
+        "title": "Checkmk-Optionen: Hosts",
+        "description": "Ein Muster pro Zeile. Normale Muster sind Shell-Globs (* ? [abc]) und müssen den ganzen Namen treffen; Muster mit dem Präfix re: sind reguläre Ausdrücke (Treffer irgendwo im Namen, mit ^ und $ verankern). Leere Include-Liste = alles aufnehmen; Excludes haben immer Vorrang.\n\n**{count} von {total} Hosts kommen durch den Filter:**\n{preview}",
+        "data": {
+          "host_include": "Hosts einschließen",
+          "host_exclude": "Hosts ausschließen",
+          "refresh_preview": "Vorschau aktualisieren statt weiter"
+        },
+        "data_description": {
           "host_include": "Nur Hosts, die mindestens einem Muster entsprechen, werden übernommen. Leer = alle Hosts.",
           "host_exclude": "Hosts, die einem Muster entsprechen, werden verworfen - auch wenn ein Include-Muster passen würde.",
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
+        }
+      },
+      "services": {
+        "title": "Checkmk-Optionen: Services",
+        "description": "Ein Muster pro Zeile. Normale Muster sind Shell-Globs (* ? [abc]) und müssen den ganzen Namen treffen; Muster mit dem Präfix re: sind reguläre Ausdrücke (Treffer irgendwo im Namen, mit ^ und $ verankern). Leere Include-Liste = alles aufnehmen; Excludes haben immer Vorrang. Services ausgeschlossener Hosts werden immer verworfen.\n\n**{count} von {total} Services kommen durch den Filter:**\n{preview}",
+        "data": {
+          "service_include": "Services einschließen",
+          "service_exclude": "Services ausschließen",
+          "refresh_preview": "Vorschau aktualisieren statt weiter"
+        },
+        "data_description": {
           "service_include": "Nur Services, deren Beschreibung mindestens einem Muster entspricht, werden übernommen. Leer = alle Services.",
           "service_exclude": "Services, deren Beschreibung einem Muster entspricht, werden verworfen.",
-          "metric_include": "Nur Performance-Metriken, deren Name mindestens einem Muster entspricht, bekommen einen Sensor, z. B. fs_used* oder re:^if_.*_out$. Leer = alle Metriken.",
-          "metric_exclude": "Performance-Metriken, deren Name einem Muster entspricht, bekommen keinen Sensor."
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
+        }
+      },
+      "metrics": {
+        "title": "Checkmk-Optionen: Metriken",
+        "description": "Ein Muster pro Zeile. Normale Muster sind Shell-Globs (* ? [abc]) und müssen den ganzen Namen treffen; Muster mit dem Präfix re: sind reguläre Ausdrücke (Treffer irgendwo im Namen, mit ^ und $ verankern). Leere Include-Liste = alles aufnehmen; Excludes haben immer Vorrang. Die Muster gelten für den Perfdata-Metriknamen, z. B. fs_used* oder re:^if_.*_out$.\n\n**{count} von {total} Metriknamen kommen durch den Filter:**\n{preview}",
+        "data": {
+          "metric_include": "Metriken einschließen",
+          "metric_exclude": "Metriken ausschließen",
+          "refresh_preview": "Vorschau aktualisieren statt weiter"
+        },
+        "data_description": {
+          "metric_include": "Nur Performance-Metriken, deren Name mindestens einem Muster entspricht, bekommen einen Sensor. Leer = alle Metriken.",
+          "metric_exclude": "Performance-Metriken, deren Name einem Muster entspricht, bekommen keinen Sensor.",
+          "refresh_preview": "Anhaken, um die Vorschau für die oben eingegebenen Muster zu sehen; danach wieder abhaken, um zum nächsten Schritt zu gehen."
         }
       }
     },

@@ -23,9 +23,13 @@ metrics as Home Assistant entities.
 - **Service performance metrics** — numeric values from Checkmk's perfdata
   (CPU load, filesystem usage, throughput, …) are parsed and exposed as
   separate sensors with HA-native units and device classes.
-- **Host and service filters** — exclude noisy hosts (e.g. the Checkmk
-  site itself) or self-monitoring services (`Check_MK*`, `NTP*`, …) using
-  shell-style glob patterns in the options flow.
+- **Host, service and metric filters** — exclude noisy hosts (e.g. the
+  Checkmk site itself), self-monitoring services (`Check_MK*`, `NTP*`, …)
+  or perfdata metrics using glob or `re:` regex patterns, optionally
+  case-insensitive, in a step-by-step options flow with live preview.
+- **Thresholds as attributes** — every metric sensor carries the
+  perfdata `warn`, `crit`, `min` and `max` values (when Checkmk reports
+  them) as attributes, in the same unit as the sensor state.
 - **Write-back services** — `checkmk.acknowledge` and
   `checkmk.schedule_downtime` for use from automations or scripts.
 - **Device linking with other integrations** — when Checkmk monitors
@@ -83,20 +87,43 @@ The site URL is the base URL **including the site name**, but without
 
 ## Options
 
-Open **Configure** on the integration to access:
+Open **Configure** on the integration. The options are a four-step
+assistant; every filter step shows a live preview of what currently
+passes, computed from the last poll of your Checkmk site:
 
-- **Update interval (seconds)** — poll cadence. Default 60, minimum 15.
-- **Create sensors for service performance metrics** — toggles the
-  perfdata-derived metric sensors. Turn off if you only care about
-  service status and not the underlying numbers.
-- **Include hosts / Exclude hosts** — shell-style glob patterns, one
-  per line, that limit which monitored hosts the integration exposes.
-  Empty include = include everything; excludes always win over includes.
-- **Include services / Exclude services** — same, applied to service
-  descriptions.
+1. **General**
+   - **Update interval (seconds)** — poll cadence. Default 60, minimum 15.
+   - **Create sensors for service performance metrics** — toggles the
+     perfdata-derived metric sensors. When off, the metrics step is
+     skipped.
+   - **Ignore upper/lower case in filters** — off by default (Checkmk's
+     own naming is case-sensitive). When on, `web-*` also matches `WEB-01`.
+2. **Hosts** — include/exclude patterns for host names, with a preview
+   of the matching hosts.
+3. **Services** — include/exclude patterns for service descriptions.
+   Services of excluded hosts are always dropped.
+4. **Metrics** — include/exclude patterns for perfdata metric names
+   (e.g. `fs_used*` or `re:^if_.*_out$`). Only matching metrics get a
+   sensor.
 
-Patterns use `*` (any chars), `?` (one char), and `[abc]` (a character
-from the set). They are case-sensitive — Checkmk's own naming is too.
+The preview lists up to 20 matches plus "… and N more". Tick **Update
+preview instead of continuing** to see the preview for the patterns you
+just typed without leaving the step. After the last step the options
+are saved and the integration reloads.
+
+### Filter patterns
+
+One pattern per line. Empty include = include everything; excludes
+always win over includes.
+
+| Pattern | Meaning |
+| --- | --- |
+| `web-*` | Shell-style glob: `*` any chars, `?` one char, `[abc]` one of a set. Must match the **whole** name. |
+| `re:^web-\d+$` | Regular expression (Python syntax) after the `re:` prefix. Searched **anywhere** in the name — anchor with `^` and `$` if needed. |
+
+Invalid regular expressions are rejected in the options flow with an
+error that quotes the offending pattern. Globs and regexes can be
+mixed in the same field.
 
 > **Heads up:** existing entities for hosts/services that no longer
 > match a filter stay in the entity registry as **unavailable** until

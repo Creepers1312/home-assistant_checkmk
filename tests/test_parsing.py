@@ -6,6 +6,7 @@ import pytest
 
 from custom_components.checkmk.parsing import (
     extract_macs,
+    format_preview,
     is_problem,
     NameFilter,
     invalid_patterns,
@@ -273,3 +274,22 @@ class TestExtractMacs:
         # Defensive: the coordinator should always hand us dicts, but the
         # helper must not crash if anything else slips through.
         assert extract_macs([None, "not a dict", 42]) == set()
+
+
+class TestFormatPreview:
+    def test_empty(self) -> None:
+        assert format_preview([], "… and {n} more") == "-"
+
+    def test_sorted_code_spans(self) -> None:
+        assert format_preview(["b_x", "a*"], "x") == "- `a*`\n- `b_x`"
+
+    def test_truncates_with_more_line(self) -> None:
+        names = [f"h{i:02d}" for i in range(23)]
+        lines = format_preview(names, "… und {n} weitere").splitlines()
+        assert len(lines) == 21
+        assert lines[19] == "- `h19`"
+        assert lines[20] == "- … und 3 weitere"
+
+    def test_exactly_limit_has_no_more_line(self) -> None:
+        lines = format_preview([str(i) for i in range(20)], "{n}").splitlines()
+        assert len(lines) == 20
