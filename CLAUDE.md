@@ -32,8 +32,9 @@ tests/
   conftest.py            # pulls in pytest-homeassistant-custom-component + enable_custom_integrations autouse
   test_api.py            # mocked aiohttp session
   test_cleanup.py        # registry cleanup + frozen unique_id formats
+  test_coordinator.py    # coordinator filtering + CheckmkFilters.from_options
   test_config_flow.py    # uses the real hass fixture (incl. options wizard + preview)
-  test_init.py           # config entry migration
+  test_init.py           # migration + regression guard (MAC linking, aggregates, diagnostics)
   test_metrics.py        # METRIC_SPECS consistency with HA unit tables
   test_parsing.py        # pure unit tests, no HA dependency
   test_sensor.py         # threshold attributes, unit fallback, metric filter
