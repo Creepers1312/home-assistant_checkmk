@@ -18,9 +18,13 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import unique_ids
 from .api import CheckmkClient
+from .cleanup import async_cleanup_registry
 from .const import (
+    CONF_CREATE_METRIC_SENSORS,
     CONF_FILTER_IGNORE_CASE,
+    DEFAULT_CREATE_METRIC_SENSORS,
     DEFAULT_FILTER_IGNORE_CASE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
@@ -61,6 +65,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: CheckmkConfigEntry) -> b
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
+    async_cleanup_registry(
+        hass,
+        entry,
+        coordinator.data,
+        create_metrics=entry.options.get(
+            CONF_CREATE_METRIC_SENSORS, DEFAULT_CREATE_METRIC_SENSORS
+        ),
+        filters=coordinator.filters,
+    )
     _async_register_devices(hass, entry, coordinator.data)
 
     @callback
@@ -93,7 +106,7 @@ def _async_register_devices(
     # even if a platform hasn't registered yet.
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, entry.entry_id)},
+        identifiers={(DOMAIN, unique_ids.hub_device(entry.entry_id))},
         name=f"Checkmk ({entry.title})",
         manufacturer="Checkmk",
         entry_type=dr.DeviceEntryType.SERVICE,
@@ -114,7 +127,7 @@ def _async_register_devices(
             continue
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
-            identifiers={(DOMAIN, f"{entry.entry_id}_{host}")},
+            identifiers={(DOMAIN, unique_ids.host_device(entry.entry_id, host))},
             connections={(dr.CONNECTION_NETWORK_MAC, mac) for mac in macs},
             name=host,
             manufacturer="Checkmk",

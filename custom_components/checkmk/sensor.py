@@ -18,7 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
-from homeassistant.util import dt as dt_util, slugify
+from homeassistant.util import dt as dt_util
 
 from . import CheckmkConfigEntry
 from .const import (
@@ -28,6 +28,7 @@ from .const import (
     HOST_STATE,
     SERVICE_STATE,
 )
+from . import unique_ids
 from .coordinator import CheckmkCoordinator
 from .metrics import METRIC_SPECS, MetricSpec, spec_for, visibility_for
 from .parsing import PerfValue, parse_perf_data, parse_perf_data_full
@@ -192,7 +193,7 @@ class CheckmkBaseEntity(CoordinatorEntity[CheckmkCoordinator]):
     def _hub_device(self) -> DeviceInfo:
         """Return the device info for the Checkmk site itself."""
         return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
+            identifiers={(DOMAIN, unique_ids.hub_device(self._entry.entry_id))},
             name=f"Checkmk ({self._entry.title})",
             manufacturer="Checkmk",
             entry_type="service",
@@ -202,7 +203,7 @@ class CheckmkBaseEntity(CoordinatorEntity[CheckmkCoordinator]):
     def _host_device(self, host: str) -> DeviceInfo:
         """Return the device info for a monitored host."""
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{host}")},
+            identifiers={(DOMAIN, unique_ids.host_device(self._entry.entry_id, host))},
             name=host,
             manufacturer="Checkmk",
             model="Monitored host",
@@ -224,7 +225,7 @@ class CheckmkSummarySensor(CheckmkBaseEntity, SensorEntity):
         """Initialise the summary sensor."""
         super().__init__(coordinator, entry)
         self.entity_description = description
-        self._attr_unique_id = f"{entry.entry_id}_{description.key}"
+        self._attr_unique_id = unique_ids.summary(entry.entry_id, description.key)
         self._attr_device_info = self._hub_device
 
     @property
@@ -249,7 +250,7 @@ class CheckmkHostSensor(CheckmkBaseEntity, SensorEntity):
         """Initialise the host sensor."""
         super().__init__(coordinator, entry)
         self._host = host
-        self._attr_unique_id = f"{entry.entry_id}_host_{host}"
+        self._attr_unique_id = unique_ids.host_status(entry.entry_id, host)
         self._attr_device_info = self._host_device(host)
 
     @property
@@ -295,8 +296,8 @@ class CheckmkServiceSensor(CheckmkBaseEntity, SensorEntity):
         host, description = key
         self._host = host
         self._attr_name = description
-        self._attr_unique_id = (
-            f"{entry.entry_id}_service_{slugify(host)}_{slugify(description)}"
+        self._attr_unique_id = unique_ids.service_status(
+            entry.entry_id, host, description
         )
         self._attr_device_info = self._host_device(host)
 
@@ -339,9 +340,8 @@ class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
         self._metric = metric
         host, description = key
         self._attr_name = f"{description} {metric}"
-        self._attr_unique_id = (
-            f"{entry.entry_id}_metric_{slugify(host)}_"
-            f"{slugify(description)}_{slugify(metric)}"
+        self._attr_unique_id = unique_ids.metric(
+            entry.entry_id, host, description, metric
         )
         self._attr_device_info = self._host_device(host)
 

@@ -125,11 +125,9 @@ Invalid regular expressions are rejected in the options flow with an
 error that quotes the offending pattern. Globs and regexes can be
 mixed in the same field.
 
-> **Heads up:** existing entities for hosts/services that no longer
-> match a filter stay in the entity registry as **unavailable** until
-> you remove them manually (Settings → Devices & Services → entity →
-> Delete). Home Assistant does not auto-delete entities, even on a
-> breaking change.
+Entities of hosts, services and metrics that no longer pass the
+filters are removed automatically when the integration reloads — see
+*Automatic cleanup* below.
 
 ### How entities are laid out on a device
 
@@ -177,53 +175,58 @@ If you want a smaller registry, the highest-impact moves are:
   for service performance metrics*. You keep host/service status but
   lose the numeric graphs.
 
-### Cleaning up leftover entities
+### Automatic cleanup
 
-Whenever you change host/service filters, toggle the perfdata-sensor
-option, or upgrade across a tier-default change, Home Assistant
-leaves the old entities in the registry as **"unavailable"** instead
-of deleting them. This is HA's standard behavior for every
-integration — it protects automations from being silently broken if a
-device disappears for a moment.
+Every time the integration is set up — Home Assistant start, reload,
+saving the options, re-authentication — it compares the entity
+registry with what the current Checkmk data and your filters would
+create, and **removes** everything else that belongs to this Checkmk
+entry:
 
-Same thing happens if Checkmk itself stops reporting a metric you
-used to see (plugin update, service renamed, host removed from the
-Checkmk site): the entity that used to back it stays in the registry,
-showing "unavailable" with the source-missing icon.
+- entities of hosts/services/metrics excluded by a filter,
+- all metric sensors when *Create sensors for service performance
+  metrics* is turned off,
+- entities of hosts, services or metrics that Checkmk no longer
+  reports (host deleted, service renamed, plugin update, …),
+- leftovers of older versions, e.g. the per-service `*_problem` binary
+  sensors dropped in v0.4.0.
 
-Two ways to clean it up:
+Host devices without remaining entities are removed as well. A device
+that Home Assistant merged with another integration (via MAC address,
+see *Device linking*) is only detached from Checkmk and stays for the
+other integration.
 
-- **Per entity** — Settings → Devices & Services → device → click the
-  unavailable entity → gear icon → *Delete*. Fine for a handful of
-  leftovers.
-- **Full reset** — Settings → Devices & Services → Checkmk → ⋮ →
-  *Delete*, then re-add the integration with the same site URL and
-  credentials and re-enter your filters. The fresh discovery only
-  creates entities that match the *current* tier defaults and your
-  *current* filters. Fastest way back to a minimal registry after a
-  big filter change or a major-version upgrade.
+Safeguards against losing configuration during an outage:
 
-The integration deliberately does **not** delete entities on its own.
-A short Checkmk outage would otherwise wipe configured automations,
-which would feel much worse than a few "unavailable" badges.
+- Cleanup only runs during setup, never on a regular poll. Between
+  reloads a vanished host or service just shows as *unavailable*.
+- If Checkmk returns no hosts and no services at all, nothing is
+  removed — that is almost always an outage or a permission problem.
+- A service that currently reports no perfdata (typically `UNKNOWN`
+  or pending) keeps its metric sensors.
+- If Checkmk is unreachable, setup is retried later and nothing is
+  removed.
+
+Removed entities lose their customisations (name, area, enabled
+state). Automations that reference them stop working, the same as when
+you delete an entity by hand. If you only want to *hide* something
+temporarily, disable the entity instead of filtering it out.
 
 ### Upgrading
 
 Home Assistant applies new visibility defaults only to *newly
 discovered* entities. If you want the post-upgrade layout to take
 effect on a host that already had entities in an earlier version,
-remove and re-add the integration (see *Cleaning up leftover entities*
-above) — or selectively delete the entities you don't want via the
-entity registry.
+remove and re-add the integration — or selectively delete the entities
+you don't want via the entity registry.
 
 **v0.4.0 specifically** dropped the per-service `*_problem` binary
 sensors (one entity per Checkmk service is enough — `state != "ok"`
 already encodes "problem", and ack/downtime are exposed as attributes).
 Automations triggering on `binary_sensor.<host>_<service>_problem` must
 switch to either the service status sensor (`state != "ok"`) or the
-host-level `binary_sensor.<host>_problem`. The old binary sensors stay
-in the registry as **unavailable** until you remove them — easiest via
-the full reset above.
+host-level `binary_sensor.<host>_problem`. Since v0.6.0 the old binary
+sensors are removed automatically on the first start after the update.
 
 ## Services
 
