@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
 from . import CheckmkConfigEntry
+from . import unique_ids
 from .const import DOMAIN
 from .coordinator import CheckmkCoordinator
 from .parsing import is_problem
@@ -69,7 +70,7 @@ class _CheckmkBinaryBase(CoordinatorEntity[CheckmkCoordinator], BinarySensorEnti
     @property
     def _hub_device(self) -> DeviceInfo:
         return DeviceInfo(
-            identifiers={(DOMAIN, self._entry.entry_id)},
+            identifiers={(DOMAIN, unique_ids.hub_device(self._entry.entry_id))},
             name=f"Checkmk ({self._entry.title})",
             manufacturer="Checkmk",
             entry_type="service",
@@ -78,7 +79,7 @@ class _CheckmkBinaryBase(CoordinatorEntity[CheckmkCoordinator], BinarySensorEnti
 
     def _host_device(self, host: str) -> DeviceInfo:
         return DeviceInfo(
-            identifiers={(DOMAIN, f"{self._entry.entry_id}_{host}")},
+            identifiers={(DOMAIN, unique_ids.host_device(self._entry.entry_id, host))},
             name=host,
             manufacturer="Checkmk",
             model="Monitored host",
@@ -96,7 +97,7 @@ class CheckmkSiteProblemSensor(_CheckmkBinaryBase):
         self, coordinator: CheckmkCoordinator, entry: CheckmkConfigEntry
     ) -> None:
         super().__init__(coordinator, entry)
-        self._attr_unique_id = f"{entry.entry_id}_has_problems"
+        self._attr_unique_id = unique_ids.site_problem(entry.entry_id)
         self._attr_device_info = self._hub_device
 
     @property
@@ -123,7 +124,7 @@ class CheckmkHostProblemSensor(_CheckmkBinaryBase):
     ) -> None:
         super().__init__(coordinator, entry)
         self._host = host
-        self._attr_unique_id = f"{entry.entry_id}_host_problem_{host}"
+        self._attr_unique_id = unique_ids.host_problem(entry.entry_id, host)
         self._attr_device_info = self._host_device(host)
 
     @property

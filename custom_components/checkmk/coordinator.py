@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import timedelta
 from typing import Any
 
@@ -13,11 +15,87 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import CheckmkApiError, CheckmkAuthError, CheckmkClient
-from .parsing import matches_filter
+from .const import (
+    CONF_FILTER_IGNORE_CASE,
+    CONF_HOST_EXCLUDE,
+    CONF_HOST_INCLUDE,
+    CONF_METRIC_EXCLUDE,
+    CONF_METRIC_INCLUDE,
+    CONF_SERVICE_EXCLUDE,
+    CONF_SERVICE_INCLUDE,
+    DEFAULT_FILTER_IGNORE_CASE,
+)
+from .parsing import NameFilter, parse_pattern_list
 
 _LOGGER = logging.getLogger(__name__)
 
 type CheckmkData = dict[str, dict[Any, dict[str, Any]]]
+
+
+@dataclass(frozen=True)
+class CheckmkFilters:
+    """The host, service and metric filters of one config entry."""
+
+    hosts: NameFilter = field(default_factory=NameFilter)
+    services: NameFilter = field(default_factory=NameFilter)
+    metrics: NameFilter = field(default_factory=NameFilter)
+
+    @classmethod
+    def from_options(cls, options: Mapping[str, Any]) -> CheckmkFilters:
+        """Build the filters from a config entry's options."""
+        ignore_case = bool(
+            options.get(CONF_FILTER_IGNORE_CASE, DEFAULT_FILTER_IGNORE_CASE)
+        )
+
+        def _build(include_key: str, exclude_key: str) -> NameFilter:
+            return NameFilter.from_patterns(
+                parse_pattern_list(options.get(include_key)),
+                parse_pattern_list(options.get(exclude_key)),
+                ignore_case=ignore_case,
+            )
+
+        return cls(
+            hosts=_build(CONF_HOST_INCLUDE, CONF_HOST_EXCLUDE),
+            services=_build(CONF_SERVICE_INCLUDE, CONF_SERVICE_EXCLUDE),
+            metrics=_build(CONF_METRIC_INCLUDE, CONF_METRIC_EXCLUDE),
+        )
+
+    def host_passes(self, host: str) -> bool:
+        """Return True when ``host`` passes the host filter."""
+        return self.hosts.matches(host)
+
+    def service_passes(self, host: str, description: str) -> bool:
+        """Return True when the service and its host pass the filters.
+
+        A service is only kept when its host also passes - otherwise the
+        service would show up under a non-existent host device.
+        """
+        return self.host_passes(host) and self.services.matches(description)
+
+    def metric_passes(self, metric: str) -> bool:
+        """Return True when the perfdata metric name passes the metric filter."""
+        return self.metrics.matches(metric)
+
+    def apply(
+        self, hosts: list[dict[str, Any]], services: list[dict[str, Any]]
+    ) -> CheckmkData:
+        """Filter raw API results into the coordinator's data layout."""
+        return {
+            "hosts": {
+                host["name"]: host
+                for host in hosts
+                if host.get("name") and self.host_passes(host["name"])
+            },
+            "services": {
+                (service["host_name"], service["description"]): service
+                for service in services
+                if service.get("host_name")
+                and service.get("description")
+                and self.service_passes(
+                    service["host_name"], service["description"]
+                )
+            },
+        }
 
 
 class CheckmkCoordinator(DataUpdateCoordinator[CheckmkData]):
@@ -30,10 +108,7 @@ class CheckmkCoordinator(DataUpdateCoordinator[CheckmkData]):
         client: CheckmkClient,
         scan_interval: int,
         *,
-        host_include: list[str] | None = None,
-        host_exclude: list[str] | None = None,
-        service_include: list[str] | None = None,
-        service_exclude: list[str] | None = None,
+        filters: CheckmkFilters | None = None,
     ) -> None:
         """Initialise the coordinator."""
         super().__init__(
@@ -44,22 +119,11 @@ class CheckmkCoordinator(DataUpdateCoordinator[CheckmkData]):
             update_interval=timedelta(seconds=scan_interval),
         )
         self.client = client
-        self._host_include = host_include or []
-        self._host_exclude = host_exclude or []
-        self._service_include = service_include or []
-        self._service_exclude = service_exclude or []
-
-    def _host_passes(self, host: str) -> bool:
-        return matches_filter(host, self._host_include, self._host_exclude)
-
-    def _service_passes(self, host: str, description: str) -> bool:
-        # A service is only kept when its host also passes - otherwise the
-        # service would show up under a non-existent host device.
-        if not self._host_passes(host):
-            return False
-        return matches_filter(
-            description, self._service_include, self._service_exclude
-        )
+        self.filters = filters or CheckmkFilters()
+        # Unfiltered result of the last poll - the options-flow preview needs
+        # to evaluate *new* filters against everything Checkmk knows about.
+        self.raw_hosts: list[dict[str, Any]] = []
+        self.raw_services: list[dict[str, Any]] = []
 
     async def _async_update_data(self) -> CheckmkData:
         """Fetch the current host and service state from Checkmk."""
@@ -73,19 +137,6 @@ class CheckmkCoordinator(DataUpdateCoordinator[CheckmkData]):
         except CheckmkApiError as err:
             raise UpdateFailed(str(err)) from err
 
-        return {
-            "hosts": {
-                host["name"]: host
-                for host in hosts
-                if host.get("name") and self._host_passes(host["name"])
-            },
-            "services": {
-                (service["host_name"], service["description"]): service
-                for service in services
-                if service.get("host_name")
-                and service.get("description")
-                and self._service_passes(
-                    service["host_name"], service["description"]
-                )
-            },
-        }
+        self.raw_hosts = hosts
+        self.raw_services = services
+        return self.filters.apply(hosts, services)

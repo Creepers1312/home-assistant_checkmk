@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -17,19 +18,24 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
+from . import unique_ids
 from .api import CheckmkClient
+from .cleanup import async_cleanup_registry
 from .const import (
-    CONF_HOST_EXCLUDE,
-    CONF_HOST_INCLUDE,
-    CONF_SERVICE_EXCLUDE,
-    CONF_SERVICE_INCLUDE,
+    CONF_CREATE_METRIC_SENSORS,
+    CONF_FILTER_IGNORE_CASE,
+    DEFAULT_CREATE_METRIC_SENSORS,
+    DEFAULT_FILTER_IGNORE_CASE,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
+    PATTERN_OPTIONS,
 )
-from .coordinator import CheckmkCoordinator
-from .parsing import extract_macs, parse_pattern_list
+from .coordinator import CheckmkCoordinator, CheckmkFilters
+from .parsing import REGEX_PREFIX, extract_macs, parse_pattern_list
 from .services import async_register_services
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
@@ -54,18 +60,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: CheckmkConfigEntry) -> b
         entry,
         client,
         scan_interval,
-        host_include=parse_pattern_list(entry.options.get(CONF_HOST_INCLUDE)),
-        host_exclude=parse_pattern_list(entry.options.get(CONF_HOST_EXCLUDE)),
-        service_include=parse_pattern_list(
-            entry.options.get(CONF_SERVICE_INCLUDE)
-        ),
-        service_exclude=parse_pattern_list(
-            entry.options.get(CONF_SERVICE_EXCLUDE)
-        ),
+        filters=CheckmkFilters.from_options(entry.options),
     )
     await coordinator.async_config_entry_first_refresh()
 
     entry.runtime_data = coordinator
+    async_cleanup_registry(
+        hass,
+        entry,
+        coordinator.data,
+        create_metrics=entry.options.get(
+            CONF_CREATE_METRIC_SENSORS, DEFAULT_CREATE_METRIC_SENSORS
+        ),
+        filters=coordinator.filters,
+    )
     _async_register_devices(hass, entry, coordinator.data)
 
     @callback
@@ -98,7 +106,7 @@ def _async_register_devices(
     # even if a platform hasn't registered yet.
     device_registry.async_get_or_create(
         config_entry_id=entry.entry_id,
-        identifiers={(DOMAIN, entry.entry_id)},
+        identifiers={(DOMAIN, unique_ids.hub_device(entry.entry_id))},
         name=f"Checkmk ({entry.title})",
         manufacturer="Checkmk",
         entry_type=dr.DeviceEntryType.SERVICE,
@@ -119,7 +127,7 @@ def _async_register_devices(
             continue
         device_registry.async_get_or_create(
             config_entry_id=entry.entry_id,
-            identifiers={(DOMAIN, f"{entry.entry_id}_{host}")},
+            identifiers={(DOMAIN, unique_ids.host_device(entry.entry_id, host))},
             connections={(dr.CONNECTION_NETWORK_MAC, mac) for mac in macs},
             name=host,
             manufacturer="Checkmk",
@@ -131,6 +139,33 @@ def _async_register_devices(
 async def async_unload_entry(hass: HomeAssistant, entry: CheckmkConfigEntry) -> bool:
     """Unload a config entry."""
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: CheckmkConfigEntry) -> bool:
+    """Migrate an old config entry to the current schema."""
+    if entry.version > 1:
+        # Downgrade from a future major version - we cannot read that.
+        return False
+
+    if entry.version == 1 and entry.minor_version < 2:
+        # 1.2 introduced ``re:`` regex patterns. A pre-existing glob that
+        # happened to start with ``re:`` is rewritten to ``[r]e:`` - the
+        # identical glob - so its meaning does not silently change.
+        options = dict(entry.options)
+        for key in PATTERN_OPTIONS:
+            patterns = parse_pattern_list(options.get(key))
+            if any(p.startswith(REGEX_PREFIX) for p in patterns):
+                options[key] = "\n".join(
+                    f"[r]{p[1:]}" if p.startswith(REGEX_PREFIX) else p
+                    for p in patterns
+                )
+        options.setdefault(CONF_FILTER_IGNORE_CASE, DEFAULT_FILTER_IGNORE_CASE)
+        hass.config_entries.async_update_entry(
+            entry, options=options, version=1, minor_version=2
+        )
+        _LOGGER.debug("Migrated Checkmk config entry to version 1.2")
+
+    return True
 
 
 async def _async_reload_entry(hass: HomeAssistant, entry: CheckmkConfigEntry) -> None:

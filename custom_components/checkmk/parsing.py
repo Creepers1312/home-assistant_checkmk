@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from fnmatch import fnmatchcase
+from dataclasses import dataclass
+from fnmatch import translate
 from typing import Any
 
 # Number followed by an optional unit, e.g. "0.05ms", "90%", "1024".
@@ -22,13 +23,46 @@ _MAC_PATTERN = re.compile(
 _PLACEHOLDER_MAC = "00:00:00:00:00:00"
 
 
-def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
-    """Parse a Checkmk ``perf_data`` field into ``{metric: (value, unit)}``.
+@dataclass(frozen=True)
+class PerfValue:
+    """One parsed perfdata token: ``name=value[unit];warn;crit;min;max``."""
 
-    Each performance-data token has the format ``name=value[unit][;...]``.
-    Tokens without a parsable value are silently skipped.
+    value: float
+    unit: str | None = None
+    warn: float | None = None
+    crit: float | None = None
+    min: float | None = None
+    max: float | None = None
+
+    def limits(self) -> dict[str, float]:
+        """Return the warn/crit/min/max fields that are set."""
+        return {
+            key: number
+            for key in ("warn", "crit", "min", "max")
+            if (number := getattr(self, key)) is not None
+        }
+
+
+def _perf_number(text: str) -> float | None:
+    """Parse a threshold/min/max field; ranges like ``10:20`` yield ``None``.
+
+    Only plain numbers are accepted - Nagios range syntax (``@10:20``,
+    ``~:5``) has no single numeric meaning. A trailing unit is tolerated.
     """
-    result: dict[str, tuple[float, str | None]] = {}
+    match = _PERF_VALUE.match(text.strip())
+    if not match or ":" in match.group(2):
+        return None
+    return float(match.group(1))
+
+
+def parse_perf_data_full(perf_data: Any) -> dict[str, PerfValue]:
+    """Parse a Checkmk ``perf_data`` field into ``{metric: PerfValue}``.
+
+    Each performance-data token has the format
+    ``name=value[unit][;warn;crit;min;max]``. Tokens without a parsable value
+    are silently skipped; unparsable or empty limit fields are ``None``.
+    """
+    result: dict[str, PerfValue] = {}
     if not perf_data:
         return result
 
@@ -43,11 +77,24 @@ def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
         name, sep, rest = token.partition("=")
         if not sep or not name:
             continue
-        match = _PERF_VALUE.match(rest.split(";")[0])
+        fields = rest.split(";")
+        match = _PERF_VALUE.match(fields[0])
         if not match:
             continue
-        result[name] = (float(match.group(1)), match.group(2) or None)
+        limits = [_perf_number(field) for field in fields[1:5]]
+        limits += [None] * (4 - len(limits))
+        result[name] = PerfValue(
+            float(match.group(1)), match.group(2) or None, *limits
+        )
     return result
+
+
+def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
+    """Parse a Checkmk ``perf_data`` field into ``{metric: (value, unit)}``."""
+    return {
+        name: (perf.value, perf.unit)
+        for name, perf in parse_perf_data_full(perf_data).items()
+    }
 
 
 def is_problem(entry: dict[str, Any]) -> bool:
@@ -100,17 +147,105 @@ def extract_macs(services: Iterable[dict[str, Any]]) -> set[str]:
     return macs
 
 
-def matches_filter(
-    name: str, includes: list[str], excludes: list[str]
-) -> bool:
-    """Decide whether ``name`` passes an include/exclude glob filter.
+REGEX_PREFIX = "re:"
 
-    Empty ``includes`` means "match anything"; excludes always win over
-    includes. Patterns are shell-style globs (``*``, ``?``, ``[abc]``) and
-    case-sensitive, matching Checkmk's host/service naming.
+
+def _compile_pattern(pattern: str, ignore_case: bool) -> re.Pattern[str]:
+    """Compile one filter pattern into a regex usable with ``.search``.
+
+    ``re:``-prefixed patterns are taken verbatim (unanchored, like
+    ``re.search``); everything else is a shell glob that must match the whole
+    name, exactly like ``fnmatch``.
     """
-    if includes and not any(fnmatchcase(name, pattern) for pattern in includes):
-        return False
-    if any(fnmatchcase(name, pattern) for pattern in excludes):
-        return False
-    return True
+    flags = re.IGNORECASE if ignore_case else 0
+    if pattern.startswith(REGEX_PREFIX):
+        return re.compile(pattern[len(REGEX_PREFIX) :], flags)
+    return re.compile(r"\A" + translate(pattern), flags)
+
+
+def invalid_patterns(patterns: Iterable[str]) -> list[str]:
+    """Return the ``re:`` patterns that are not valid regular expressions."""
+    invalid: list[str] = []
+    for pattern in patterns:
+        if not pattern.startswith(REGEX_PREFIX):
+            continue
+        try:
+            re.compile(pattern[len(REGEX_PREFIX) :])
+        except re.error:
+            invalid.append(pattern)
+    return invalid
+
+
+@dataclass(frozen=True)
+class NameFilter:
+    """Include/exclude filter over names (hosts, services, metrics).
+
+    Empty ``include`` means "match anything"; ``exclude`` always wins.
+    """
+
+    include: tuple[re.Pattern[str], ...] = ()
+    exclude: tuple[re.Pattern[str], ...] = ()
+
+    @classmethod
+    def from_patterns(
+        cls,
+        include: Iterable[str] | None = None,
+        exclude: Iterable[str] | None = None,
+        *,
+        ignore_case: bool = False,
+    ) -> NameFilter:
+        """Build a filter from raw pattern strings.
+
+        Raises ``re.error`` for an invalid ``re:`` pattern; callers that take
+        user input should run :func:`invalid_patterns` first.
+        """
+        return cls(
+            include=tuple(_compile_pattern(p, ignore_case) for p in include or ()),
+            exclude=tuple(_compile_pattern(p, ignore_case) for p in exclude or ()),
+        )
+
+    def matches(self, name: str) -> bool:
+        """Return True when ``name`` passes the filter."""
+        if self.include and not any(p.search(name) for p in self.include):
+            return False
+        return not any(p.search(name) for p in self.exclude)
+
+
+def matches_filter(
+    name: str,
+    includes: list[str],
+    excludes: list[str],
+    *,
+    ignore_case: bool = False,
+) -> bool:
+    """Decide whether ``name`` passes an include/exclude filter.
+
+    Patterns are shell globs (``*``, ``?``, ``[abc]``) or, with a ``re:``
+    prefix, regular expressions. Empty ``includes`` means "match anything";
+    excludes always win over includes. Case-sensitive unless ``ignore_case``.
+    """
+    return NameFilter.from_patterns(
+        includes, excludes, ignore_case=ignore_case
+    ).matches(name)
+
+
+PREVIEW_LIMIT = 20
+
+
+def format_preview(
+    names: Iterable[str],
+    more_template: str,
+    limit: int = PREVIEW_LIMIT,
+) -> str:
+    """Render names as a Markdown list capped at ``limit`` entries.
+
+    ``more_template`` is a translated ``str.format`` template with an ``{n}``
+    field, appended as the last line when entries were cut off. Names are
+    sorted and wrapped in code spans so ``_`` or ``*`` in host and metric
+    names do not turn into Markdown formatting.
+    """
+    ordered = sorted(names)
+    lines = [f"- `{name}`" for name in ordered[:limit]]
+    if len(ordered) > limit:
+        lines.append(f"- {more_template.format(n=len(ordered) - limit)}")
+    return "\n".join(lines) if lines else "-"

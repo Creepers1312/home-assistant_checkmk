@@ -23,9 +23,13 @@ metrics as Home Assistant entities.
 - **Service performance metrics** — numeric values from Checkmk's perfdata
   (CPU load, filesystem usage, throughput, …) are parsed and exposed as
   separate sensors with HA-native units and device classes.
-- **Host and service filters** — exclude noisy hosts (e.g. the Checkmk
-  site itself) or self-monitoring services (`Check_MK*`, `NTP*`, …) using
-  shell-style glob patterns in the options flow.
+- **Host, service and metric filters** — exclude noisy hosts (e.g. the
+  Checkmk site itself), self-monitoring services (`Check_MK*`, `NTP*`, …)
+  or perfdata metrics using glob or `re:` regex patterns, optionally
+  case-insensitive, in a step-by-step options flow with live preview.
+- **Thresholds as attributes** — every metric sensor carries the
+  perfdata `warn`, `crit`, `min` and `max` values (when Checkmk reports
+  them) as attributes, in the same unit as the sensor state.
 - **Write-back services** — `checkmk.acknowledge` and
   `checkmk.schedule_downtime` for use from automations or scripts.
 - **Device linking with other integrations** — when Checkmk monitors
@@ -83,26 +87,47 @@ The site URL is the base URL **including the site name**, but without
 
 ## Options
 
-Open **Configure** on the integration to access:
+Open **Configure** on the integration. The options are a four-step
+assistant; every filter step shows a live preview of what currently
+passes, computed from the last poll of your Checkmk site:
 
-- **Update interval (seconds)** — poll cadence. Default 60, minimum 15.
-- **Create sensors for service performance metrics** — toggles the
-  perfdata-derived metric sensors. Turn off if you only care about
-  service status and not the underlying numbers.
-- **Include hosts / Exclude hosts** — shell-style glob patterns, one
-  per line, that limit which monitored hosts the integration exposes.
-  Empty include = include everything; excludes always win over includes.
-- **Include services / Exclude services** — same, applied to service
-  descriptions.
+1. **General**
+   - **Update interval (seconds)** — poll cadence. Default 60, minimum 15.
+   - **Create sensors for service performance metrics** — toggles the
+     perfdata-derived metric sensors. When off, the metrics step is
+     skipped.
+   - **Ignore upper/lower case in filters** — off by default (Checkmk's
+     own naming is case-sensitive). When on, `web-*` also matches `WEB-01`.
+2. **Hosts** — include/exclude patterns for host names, with a preview
+   of the matching hosts.
+3. **Services** — include/exclude patterns for service descriptions.
+   Services of excluded hosts are always dropped.
+4. **Metrics** — include/exclude patterns for perfdata metric names
+   (e.g. `fs_used*` or `re:^if_.*_out$`). Only matching metrics get a
+   sensor.
 
-Patterns use `*` (any chars), `?` (one char), and `[abc]` (a character
-from the set). They are case-sensitive — Checkmk's own naming is too.
+The preview lists up to 20 matches plus "… and N more". Tick **Update …
+preview instead of continuing** to see the preview for the patterns you
+just typed without leaving the step. After the last step the options
+are saved and the integration reloads.
 
-> **Heads up:** existing entities for hosts/services that no longer
-> match a filter stay in the entity registry as **unavailable** until
-> you remove them manually (Settings → Devices & Services → entity →
-> Delete). Home Assistant does not auto-delete entities, even on a
-> breaking change.
+### Filter patterns
+
+One pattern per line. Empty include = include everything; excludes
+always win over includes.
+
+| Pattern | Meaning |
+| --- | --- |
+| `web-*` | Shell-style glob: `*` any chars, `?` one char, `[abc]` one of a set. Must match the **whole** name. |
+| `re:^web-\d+$` | Regular expression (Python syntax) after the `re:` prefix. Searched **anywhere** in the name — anchor with `^` and `$` if needed. |
+
+Invalid regular expressions are rejected in the options flow with an
+error that quotes the offending pattern. Globs and regexes can be
+mixed in the same field.
+
+Entities of hosts, services and metrics that no longer pass the
+filters are removed automatically when the integration reloads — see
+*Automatic cleanup* below.
 
 ### How entities are laid out on a device
 
@@ -150,53 +175,58 @@ If you want a smaller registry, the highest-impact moves are:
   for service performance metrics*. You keep host/service status but
   lose the numeric graphs.
 
-### Cleaning up leftover entities
+### Automatic cleanup
 
-Whenever you change host/service filters, toggle the perfdata-sensor
-option, or upgrade across a tier-default change, Home Assistant
-leaves the old entities in the registry as **"unavailable"** instead
-of deleting them. This is HA's standard behavior for every
-integration — it protects automations from being silently broken if a
-device disappears for a moment.
+Every time the integration is set up — Home Assistant start, reload,
+saving the options, re-authentication — it compares the entity
+registry with what the current Checkmk data and your filters would
+create, and **removes** everything else that belongs to this Checkmk
+entry:
 
-Same thing happens if Checkmk itself stops reporting a metric you
-used to see (plugin update, service renamed, host removed from the
-Checkmk site): the entity that used to back it stays in the registry,
-showing "unavailable" with the source-missing icon.
+- entities of hosts/services/metrics excluded by a filter,
+- all metric sensors when *Create sensors for service performance
+  metrics* is turned off,
+- entities of hosts, services or metrics that Checkmk no longer
+  reports (host deleted, service renamed, plugin update, …),
+- leftovers of older versions, e.g. the per-service `*_problem` binary
+  sensors dropped in v0.4.0.
 
-Two ways to clean it up:
+Host devices without remaining entities are removed as well. A device
+that Home Assistant merged with another integration (via MAC address,
+see *Device linking*) is only detached from Checkmk and stays for the
+other integration.
 
-- **Per entity** — Settings → Devices & Services → device → click the
-  unavailable entity → gear icon → *Delete*. Fine for a handful of
-  leftovers.
-- **Full reset** — Settings → Devices & Services → Checkmk → ⋮ →
-  *Delete*, then re-add the integration with the same site URL and
-  credentials and re-enter your filters. The fresh discovery only
-  creates entities that match the *current* tier defaults and your
-  *current* filters. Fastest way back to a minimal registry after a
-  big filter change or a major-version upgrade.
+Safeguards against losing configuration during an outage:
 
-The integration deliberately does **not** delete entities on its own.
-A short Checkmk outage would otherwise wipe configured automations,
-which would feel much worse than a few "unavailable" badges.
+- Cleanup only runs during setup, never on a regular poll. Between
+  reloads a vanished host or service just shows as *unavailable*.
+- If Checkmk returns no hosts and no services at all, nothing is
+  removed — that is almost always an outage or a permission problem.
+- A service that currently reports no perfdata (typically `UNKNOWN`
+  or pending) keeps its metric sensors.
+- If Checkmk is unreachable, setup is retried later and nothing is
+  removed.
+
+Removed entities lose their customisations (name, area, enabled
+state). Automations that reference them stop working, the same as when
+you delete an entity by hand. If you only want to *hide* something
+temporarily, disable the entity instead of filtering it out.
 
 ### Upgrading
 
 Home Assistant applies new visibility defaults only to *newly
 discovered* entities. If you want the post-upgrade layout to take
 effect on a host that already had entities in an earlier version,
-remove and re-add the integration (see *Cleaning up leftover entities*
-above) — or selectively delete the entities you don't want via the
-entity registry.
+remove and re-add the integration — or selectively delete the entities
+you don't want via the entity registry.
 
 **v0.4.0 specifically** dropped the per-service `*_problem` binary
 sensors (one entity per Checkmk service is enough — `state != "ok"`
 already encodes "problem", and ack/downtime are exposed as attributes).
 Automations triggering on `binary_sensor.<host>_<service>_problem` must
 switch to either the service status sensor (`state != "ok"`) or the
-host-level `binary_sensor.<host>_problem`. The old binary sensors stay
-in the registry as **unavailable** until you remove them — easiest via
-the full reset above.
+host-level `binary_sensor.<host>_problem`. Since v0.6.0 the old binary
+sensors are removed automatically on the first start after the update.
 
 ## Services
 
@@ -318,6 +348,53 @@ This creates a `./config/` directory for the HA state (covered by
 | Reload HA after a code change | `docker restart ha-checkmk-dev` |
 | Stop the stack | `docker compose down` |
 | Stop and wipe state | `docker compose down -v && rm -rf config` |
+
+## Releasing
+
+1. Move the `[Unreleased]` notes in [`CHANGELOG.md`](CHANGELOG.md) into
+   a new `## [X.Y.Z] - YYYY-MM-DD` section.
+2. Set `"version": "X.Y.Z"` in `custom_components/checkmk/manifest.json`
+   and commit (`chore: bump to X.Y.Z`).
+3. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z"` then
+   `git push && git push origin vX.Y.Z`.
+
+The [`Release`](.github/workflows/release.yml) workflow then checks that
+the tag matches the manifest version (it fails otherwise), and creates
+the GitHub release with the CHANGELOG section plus generated notes, and
+a `checkmk.zip` of the integration. Tags with a suffix such as
+`v1.2.0-rc.1` become pre-releases. HACS offers the release as an update.
+
+## HACS default store checklist
+
+The repository is installable as a HACS *custom repository* today.
+For inclusion in the HACS **default** store (see the
+[HACS publishing docs](https://www.hacs.xyz/docs/publish/include/)) the
+state is:
+
+- [x] `hacs.json` with `name`, `homeassistant` minimum version
+      (`2024.12.0`) and `render_readme`.
+- [x] `manifest.json` with `domain`, `name`, `version`, `codeowners`,
+      `documentation`, `issue_tracker`, `iot_class`, `integration_type`.
+- [x] Brand assets in `custom_components/checkmk/brand/`
+      (`icon.png`, `icon@2x.png`, `logo.png`, `logo@2x.png`). Since Home
+      Assistant 2026.3 these are served through the Brands Proxy API.
+      A PR to `home-assistant/brands` is **not** needed (and is
+      auto-closed for custom integrations).
+- [x] CI: `hassfest` and `hacs/action` (category `integration`) run on
+      every push and pull request.
+- [x] Release workflow and CHANGELOG.
+- [x] At least one full (non-pre-release) GitHub release (`v0.4.0`).
+      Promote `v0.6.0-rc.1` to `v0.6.0` once it has been tested.
+- [ ] `hacs/action` must pass **without** any `ignore:` entries on the
+      default branch (check the latest Validate run after merging).
+- [ ] Repository settings on GitHub: public, not archived, issues
+      enabled, a short description set, topics `home-assistant`,
+      `hacs`, `integration`, `checkmk`, `monitoring`.
+- [ ] Open a pull request against
+      [`hacs/default`](https://github.com/hacs/default) that adds
+      `Creepers1312/home-assistant_checkmk` to the `integration` file
+      (alphabetical order) and fills in its PR template. It must be
+      opened by the repository owner or a major contributor.
 
 ## Disclaimer
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.const import (
@@ -25,20 +25,6 @@ ENTRY_DATA = {
     CONF_PASSWORD: "secret",
     CONF_VERIFY_SSL: True,
 }
-
-
-@pytest.fixture
-def mock_client() -> MagicMock:
-    """Return a ``CheckmkClient`` substitute with every method mocked."""
-    client = MagicMock()
-    client.async_validate = AsyncMock(return_value={})
-    client.async_get_hosts = AsyncMock(return_value=[])
-    client.async_get_services = AsyncMock(return_value=[])
-    client.async_acknowledge_host = AsyncMock()
-    client.async_acknowledge_service = AsyncMock()
-    client.async_schedule_host_downtime = AsyncMock()
-    client.async_schedule_service_downtime = AsyncMock()
-    return client
 
 
 @pytest.fixture
