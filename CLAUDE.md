@@ -39,7 +39,9 @@ tests/
   test_sensor.py         # threshold attributes, unit fallback, metric filter
   test_services.py       # registers services through a MockConfigEntry, asserts API calls
 docker-compose.yml       # HA + Checkmk Raw Edition for live local testing
-.github/workflows/validate.yml
+.github/workflows/validate.yml   # hassfest + hacs/action + pytest on push / PR
+.github/workflows/release.yml    # tag vX.Y.Z -> GitHub release
+CHANGELOG.md
 hacs.json
 ```
 
@@ -75,11 +77,12 @@ hacs.json
 
 ## Release workflow
 
-1. Bump `"version"` in `custom_components/checkmk/manifest.json`.
-2. Commit: `chore: bump to X.Y.Z`.
-3. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z - short summary"`.
-4. Push both: `git push && git push origin vX.Y.Z`.
-5. On GitHub: **Releases → Draft a new release → Choose tag vX.Y.Z**, use the auto-generated notes. HACS surfaces the release as an update inside Home Assistant.
+1. Move the `[Unreleased]` notes in `CHANGELOG.md` into `## [X.Y.Z] - YYYY-MM-DD`.
+2. Bump `"version"` in `custom_components/checkmk/manifest.json`.
+3. Commit: `chore: bump to X.Y.Z`.
+4. Tag: `git tag -a vX.Y.Z -m "vX.Y.Z - short summary"`.
+5. Push both: `git push && git push origin vX.Y.Z`.
+6. `.github/workflows/release.yml` verifies tag == manifest version and creates the GitHub release (CHANGELOG section + generated notes + `checkmk.zip`). Tags with a `-suffix` become pre-releases. HACS surfaces the release as an update inside Home Assistant.
 
 ## CI requirements (all three jobs must be green)
 

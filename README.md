@@ -349,6 +349,54 @@ This creates a `./config/` directory for the HA state (covered by
 | Stop the stack | `docker compose down` |
 | Stop and wipe state | `docker compose down -v && rm -rf config` |
 
+## Releasing
+
+1. Move the `[Unreleased]` notes in [`CHANGELOG.md`](CHANGELOG.md) into
+   a new `## [X.Y.Z] - YYYY-MM-DD` section.
+2. Set `"version": "X.Y.Z"` in `custom_components/checkmk/manifest.json`
+   and commit (`chore: bump to X.Y.Z`).
+3. Tag and push: `git tag -a vX.Y.Z -m "vX.Y.Z"` then
+   `git push && git push origin vX.Y.Z`.
+
+The [`Release`](.github/workflows/release.yml) workflow then checks that
+the tag matches the manifest version (it fails otherwise), and creates
+the GitHub release with the CHANGELOG section plus generated notes, and
+a `checkmk.zip` of the integration. Tags with a suffix such as
+`v1.2.0-rc.1` become pre-releases. HACS offers the release as an update.
+
+## HACS default store checklist
+
+The repository is installable as a HACS *custom repository* today.
+For inclusion in the HACS **default** store (see the
+[HACS publishing docs](https://www.hacs.xyz/docs/publish/include/)) the
+state is:
+
+- [x] `hacs.json` with `name`, `homeassistant` minimum version
+      (`2024.12.0`) and `render_readme`.
+- [x] `manifest.json` with `domain`, `name`, `version`, `codeowners`,
+      `documentation`, `issue_tracker`, `iot_class`, `integration_type`.
+- [x] Brand assets in `custom_components/checkmk/brand/`
+      (`icon.png`, `icon@2x.png`, `logo.png`, `logo@2x.png`). Since Home
+      Assistant 2026.3 these are served through the Brands Proxy API.
+      A PR to `home-assistant/brands` is **not** needed (and is
+      auto-closed for custom integrations).
+- [x] CI: `hassfest` and `hacs/action` (category `integration`) run on
+      every push and pull request.
+- [x] Release workflow and CHANGELOG.
+- [ ] **At least one full (non-pre-release) GitHub release.** So far
+      only release candidates exist — publish `v0.6.0` as a normal
+      release.
+- [ ] `hacs/action` must pass **without** any `ignore:` entries on the
+      default branch (check the latest Validate run after merging).
+- [ ] Repository settings on GitHub: public, not archived, issues
+      enabled, a short description set, topics `home-assistant`,
+      `hacs`, `integration`, `checkmk`, `monitoring`.
+- [ ] Open a pull request against
+      [`hacs/default`](https://github.com/hacs/default) that adds
+      `Creepers1312/home-assistant_checkmk` to the `integration` file
+      (alphabetical order) and fills in its PR template. It must be
+      opened by the repository owner or a major contributor.
+
 ## Disclaimer
 
 This is an unofficial community project, not affiliated with Checkmk
