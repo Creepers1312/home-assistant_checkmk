@@ -23,13 +23,46 @@ _MAC_PATTERN = re.compile(
 _PLACEHOLDER_MAC = "00:00:00:00:00:00"
 
 
-def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
-    """Parse a Checkmk ``perf_data`` field into ``{metric: (value, unit)}``.
+@dataclass(frozen=True)
+class PerfValue:
+    """One parsed perfdata token: ``name=value[unit];warn;crit;min;max``."""
 
-    Each performance-data token has the format ``name=value[unit][;...]``.
-    Tokens without a parsable value are silently skipped.
+    value: float
+    unit: str | None = None
+    warn: float | None = None
+    crit: float | None = None
+    min: float | None = None
+    max: float | None = None
+
+    def limits(self) -> dict[str, float]:
+        """Return the warn/crit/min/max fields that are set."""
+        return {
+            key: number
+            for key in ("warn", "crit", "min", "max")
+            if (number := getattr(self, key)) is not None
+        }
+
+
+def _perf_number(text: str) -> float | None:
+    """Parse a threshold/min/max field; ranges like ``10:20`` yield ``None``.
+
+    Only plain numbers are accepted - Nagios range syntax (``@10:20``,
+    ``~:5``) has no single numeric meaning. A trailing unit is tolerated.
     """
-    result: dict[str, tuple[float, str | None]] = {}
+    match = _PERF_VALUE.match(text.strip())
+    if not match or ":" in match.group(2):
+        return None
+    return float(match.group(1))
+
+
+def parse_perf_data_full(perf_data: Any) -> dict[str, PerfValue]:
+    """Parse a Checkmk ``perf_data`` field into ``{metric: PerfValue}``.
+
+    Each performance-data token has the format
+    ``name=value[unit][;warn;crit;min;max]``. Tokens without a parsable value
+    are silently skipped; unparsable or empty limit fields are ``None``.
+    """
+    result: dict[str, PerfValue] = {}
     if not perf_data:
         return result
 
@@ -44,11 +77,24 @@ def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
         name, sep, rest = token.partition("=")
         if not sep or not name:
             continue
-        match = _PERF_VALUE.match(rest.split(";")[0])
+        fields = rest.split(";")
+        match = _PERF_VALUE.match(fields[0])
         if not match:
             continue
-        result[name] = (float(match.group(1)), match.group(2) or None)
+        limits = [_perf_number(field) for field in fields[1:5]]
+        limits += [None] * (4 - len(limits))
+        result[name] = PerfValue(
+            float(match.group(1)), match.group(2) or None, *limits
+        )
     return result
+
+
+def parse_perf_data(perf_data: Any) -> dict[str, tuple[float, str | None]]:
+    """Parse a Checkmk ``perf_data`` field into ``{metric: (value, unit)}``."""
+    return {
+        name: (perf.value, perf.unit)
+        for name, perf in parse_perf_data_full(perf_data).items()
+    }
 
 
 def is_problem(entry: dict[str, Any]) -> bool:

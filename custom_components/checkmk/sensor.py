@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from homeassistant.components.sensor import (
+    UNIT_CONVERTERS,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -29,7 +30,7 @@ from .const import (
 )
 from .coordinator import CheckmkCoordinator
 from .metrics import METRIC_SPECS, visibility_for
-from .parsing import parse_perf_data
+from .parsing import PerfValue, parse_perf_data, parse_perf_data_full
 
 # Maps a literal perfdata unit suffix (rare - most Checkmk metrics omit it) to
 # the corresponding Home Assistant unit. Used as a last-resort fallback when
@@ -374,23 +375,23 @@ class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
         self._attr_entity_registry_enabled_default = enabled_default
 
     @property
-    def _parsed(self) -> tuple[float, str | None] | None:
-        """Return the parsed ``(value, unit)`` for this metric."""
+    def _perf(self) -> PerfValue | None:
+        """Return the parsed perfdata entry for this metric."""
         service = (self.coordinator.data or {}).get("services", {}).get(self._key)
         if not service:
             return None
-        return parse_perf_data(service.get("perf_data")).get(self._metric)
+        return parse_perf_data_full(service.get("perf_data")).get(self._metric)
 
     @property
     def available(self) -> bool:
         """Return whether the metric is still present."""
-        return super().available and self._parsed is not None
+        return super().available and self._perf is not None
 
     @property
     def native_value(self) -> float | None:
         """Return the numeric metric value."""
-        parsed = self._parsed
-        return parsed[0] if parsed else None
+        perf = self._perf
+        return perf.value if perf else None
 
     @property
     def native_unit_of_measurement(self) -> str | None:
@@ -400,10 +401,38 @@ class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
         """
         if self._spec_unit is not None:
             return self._spec_unit
-        parsed = self._parsed
-        if not parsed or not parsed[1]:
+        perf = self._perf
+        if not perf or not perf.unit:
             return None
-        return _UNIT_MAP.get(parsed[1], parsed[1])
+        return _UNIT_MAP.get(perf.unit, perf.unit)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, float] | None:
+        """Expose the perfdata warn/crit/min/max limits that are present.
+
+        Values are converted to the unit the state is displayed in, so an
+        automation can compare ``state`` and ``crit`` directly even when the
+        user picked a different display unit.
+        """
+        perf = self._perf
+        if not perf or not (limits := perf.limits()):
+            return None
+        convert = self._limit_converter()
+        return {key: convert(number) for key, number in limits.items()}
+
+    def _limit_converter(self) -> Callable[[float], float]:
+        """Return a converter from the native to the displayed unit."""
+        native = self.native_unit_of_measurement
+        display = self.unit_of_measurement
+        converter = UNIT_CONVERTERS.get(self.device_class)
+        if (
+            converter is None
+            or native == display
+            or native not in converter.VALID_UNITS
+            or display not in converter.VALID_UNITS
+        ):
+            return lambda number: number
+        return converter.converter_factory(native, display)
 
 
 def _common_attributes(data: dict[str, Any]) -> dict[str, Any]:

@@ -11,7 +11,9 @@ from custom_components.checkmk.parsing import (
     invalid_patterns,
     matches_filter,
     parse_pattern_list,
+    PerfValue,
     parse_perf_data,
+    parse_perf_data_full,
 )
 
 
@@ -64,6 +66,36 @@ class TestParsePerfData:
         # Checkmk shouldn't normally do this, but we should at least not crash.
         result = parse_perf_data("x=1 x=2")
         assert result == {"x": (2.0, None)}
+
+
+class TestParsePerfDataFull:
+    def test_all_limits(self) -> None:
+        result = parse_perf_data_full("fs_used=500;800;900;0;1000")
+        assert result["fs_used"] == PerfValue(500.0, None, 800.0, 900.0, 0.0, 1000.0)
+
+    def test_missing_and_empty_limits_are_none(self) -> None:
+        perf = parse_perf_data_full("util=12.5%;;90")["util"]
+        assert perf.unit == "%"
+        assert perf.warn is None
+        assert perf.crit == 90.0
+        assert perf.min is None
+        assert perf.max is None
+        assert perf.limits() == {"crit": 90.0}
+
+    def test_no_limits(self) -> None:
+        assert parse_perf_data_full("load1=0.5")["load1"].limits() == {}
+
+    def test_ranges_are_ignored(self) -> None:
+        perf = parse_perf_data_full("x=1;10:20;@5:9;0;~:3")["x"]
+        assert perf.limits() == {"min": 0.0}
+
+    def test_limits_with_unit_suffix(self) -> None:
+        perf = parse_perf_data_full("rta=0.1ms;200ms;500ms;0")["rta"]
+        assert perf.limits() == {"warn": 200.0, "crit": 500.0, "min": 0.0}
+
+    def test_negative_and_float_limits(self) -> None:
+        perf = parse_perf_data_full("offset=-0.2;-1.5;2.5")["offset"]
+        assert perf.limits() == {"warn": -1.5, "crit": 2.5}
 
 
 class TestIsProblem:
