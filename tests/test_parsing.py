@@ -7,6 +7,8 @@ import pytest
 from custom_components.checkmk.parsing import (
     extract_macs,
     is_problem,
+    NameFilter,
+    invalid_patterns,
     matches_filter,
     parse_pattern_list,
     parse_perf_data,
@@ -123,6 +125,65 @@ class TestMatchesFilter:
     def test_match_is_case_sensitive(self) -> None:
         # Checkmk host/service names are case-sensitive; the filter mirrors that.
         assert matches_filter("WEB-01", ["web-*"], []) is False
+
+
+    def test_regex_prefix(self) -> None:
+        assert matches_filter("web-01", ["re:^web-\\d+$"], []) is True
+        assert matches_filter("web-xx", ["re:^web-\\d+$"], []) is False
+
+    def test_regex_is_unanchored_search(self) -> None:
+        # ``re:`` behaves like ``re.search``: anchors are up to the user.
+        assert matches_filter("prod-web-01", ["re:web"], []) is True
+        assert matches_filter("prod-web-01", ["re:^web"], []) is False
+
+    def test_glob_must_match_whole_name(self) -> None:
+        assert matches_filter("xweb-01", ["web-*"], []) is False
+        assert matches_filter("web", ["we"], []) is False
+
+    def test_glob_and_regex_can_be_mixed(self) -> None:
+        includes = ["db-*", "re:^web-0[12]$"]
+        assert matches_filter("db-9", includes, []) is True
+        assert matches_filter("web-02", includes, []) is True
+        assert matches_filter("web-03", includes, []) is False
+
+    def test_regex_exclude_wins_over_glob_include(self) -> None:
+        assert matches_filter("web-test", ["web-*"], ["re:test$"]) is False
+        assert matches_filter("web-prod", ["web-*"], ["re:test$"]) is True
+
+    def test_ignore_case_applies_to_glob_and_regex(self) -> None:
+        assert matches_filter("WEB-01", ["web-*"], [], ignore_case=True)
+        assert matches_filter("WEB-01", ["re:^web"], [], ignore_case=True)
+        assert not matches_filter("WEB-01", ["re:^web"], [])
+        assert not matches_filter(
+            "NTP Time", [], ["ntp*"], ignore_case=True
+        )
+
+    def test_literal_re_glob_after_migration(self) -> None:
+        # ``[r]e:`` is how the 1.2 migration preserves a legacy ``re:`` glob.
+        assert matches_filter("re:x", ["[r]e:*"], []) is True
+
+    def test_metric_name_examples(self) -> None:
+        metric_filter = NameFilter.from_patterns(
+            ["fs_used*", "re:^if_.*_out$"], ["fs_used_percent"]
+        )
+        assert metric_filter.matches("fs_used")
+        assert metric_filter.matches("if_eth0_out")
+        assert not metric_filter.matches("if_eth0_in")
+        assert not metric_filter.matches("fs_used_percent")
+
+    def test_empty_name_filter_matches_everything(self) -> None:
+        assert NameFilter().matches("anything")
+
+
+class TestInvalidPatterns:
+    def test_globs_are_never_invalid(self) -> None:
+        assert invalid_patterns(["[", "*(", "web-*"]) == []
+
+    def test_broken_regex_is_reported(self) -> None:
+        assert invalid_patterns(["re:(", "re:ok", "re:[a-"]) == [
+            "re:(",
+            "re:[a-",
+        ]
 
 
 class TestExtractMacs:

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
-import pytest
 from homeassistant.const import (
     CONF_PASSWORD,
     CONF_URL,
@@ -15,7 +14,11 @@ from homeassistant.core import HomeAssistant
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.checkmk.const import DOMAIN
-from custom_components.checkmk.coordinator import CheckmkCoordinator
+from custom_components.checkmk.coordinator import (
+    CheckmkCoordinator,
+    CheckmkFilters,
+)
+from custom_components.checkmk.parsing import NameFilter
 
 ENTRY_DATA = {
     CONF_URL: "https://cmk.example.com/mysite",
@@ -47,14 +50,24 @@ def _make_services() -> list[dict]:
 
 def _build_coordinator(
     hass: HomeAssistant,
-    **filters,
+    *,
+    host_include: list[str] | None = None,
+    host_exclude: list[str] | None = None,
+    service_include: list[str] | None = None,
+    service_exclude: list[str] | None = None,
 ) -> CheckmkCoordinator:
     entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, options={})
     entry.add_to_hass(hass)
     client = AsyncMock()
     client.async_get_hosts = AsyncMock(return_value=_make_hosts())
     client.async_get_services = AsyncMock(return_value=_make_services())
-    return CheckmkCoordinator(hass, entry, client, scan_interval=60, **filters)
+    filters = CheckmkFilters(
+        hosts=NameFilter.from_patterns(host_include, host_exclude),
+        services=NameFilter.from_patterns(service_include, service_exclude),
+    )
+    return CheckmkCoordinator(
+        hass, entry, client, scan_interval=60, filters=filters
+    )
 
 
 class TestCoordinatorFilters:
@@ -102,3 +115,44 @@ class TestCoordinatorFilters:
         data = await coordinator._async_update_data()
         descriptions = {desc for _, desc in data["services"]}
         assert descriptions == {"CPU load"}
+
+    async def test_raw_results_are_kept_unfiltered(
+        self, hass: HomeAssistant
+    ) -> None:
+        coordinator = _build_coordinator(hass, host_include=["web-*"])
+        await coordinator._async_update_data()
+        assert len(coordinator.raw_hosts) == 4
+        assert len(coordinator.raw_services) == 5
+
+
+class TestFiltersFromOptions:
+    def test_empty_options_pass_everything(self) -> None:
+        filters = CheckmkFilters.from_options({})
+        assert filters.host_passes("any")
+        assert filters.service_passes("any", "thing")
+        assert filters.metric_passes("util")
+
+    def test_regex_and_ignore_case_options(self) -> None:
+        filters = CheckmkFilters.from_options(
+            {
+                "host_include": "re:^web-\\d+$",
+                "service_exclude": "ntp*",
+                "metric_include": "fs_used*\nre:^if_.*_out$",
+                "metric_exclude": "fs_used_percent",
+                "filter_ignore_case": True,
+            }
+        )
+        assert filters.host_passes("WEB-01")
+        assert not filters.host_passes("web-xx")
+        assert not filters.service_passes("web-01", "NTP Time")
+        assert filters.service_passes("web-01", "CPU load")
+        # Host filter still applies to services.
+        assert not filters.service_passes("db-01", "CPU load")
+        assert filters.metric_passes("fs_used")
+        assert filters.metric_passes("if_eth0_out")
+        assert not filters.metric_passes("fs_used_percent")
+        assert not filters.metric_passes("util")
+
+    def test_case_sensitive_by_default(self) -> None:
+        filters = CheckmkFilters.from_options({"host_include": "web-*"})
+        assert not filters.host_passes("WEB-01")

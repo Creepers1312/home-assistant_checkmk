@@ -39,22 +39,31 @@
     "step": {
       "init": {
         "title": "Checkmk-Optionen",
-        "description": "Filter nutzen Shell-Globs (* ? [abc]), ein Muster pro Zeile. Leere Include-Liste = alles aufnehmen; Excludes haben Vorrang. Entitäten zu Hosts/Services, die nicht mehr passen, bleiben als 'nicht verfügbar' in der Registry, bis du sie entfernst.",
+        "description": "Filter: ein Muster pro Zeile. Normale Muster sind Shell-Globs (* ? [abc]) und müssen den ganzen Namen treffen; Muster mit dem Präfix re: sind reguläre Ausdrücke (Treffer irgendwo im Namen, mit ^ und $ verankern). Leere Include-Liste = alles aufnehmen; Excludes haben immer Vorrang.",
         "data": {
           "scan_interval": "Aktualisierungsintervall (Sekunden)",
           "create_metric_sensors": "Sensoren für Service-Performance-Metriken erstellen",
-          "host_include": "Hosts einschließen (Glob-Muster, ein Muster pro Zeile)",
-          "host_exclude": "Hosts ausschließen (Glob-Muster, ein Muster pro Zeile)",
-          "service_include": "Services einschließen (Glob-Muster, ein Muster pro Zeile)",
-          "service_exclude": "Services ausschließen (Glob-Muster, ein Muster pro Zeile)"
+          "filter_ignore_case": "Groß-/Kleinschreibung bei Filtern ignorieren",
+          "host_include": "Hosts einschließen (ein Muster pro Zeile)",
+          "host_exclude": "Hosts ausschließen (ein Muster pro Zeile)",
+          "service_include": "Services einschließen (ein Muster pro Zeile)",
+          "service_exclude": "Services ausschließen (ein Muster pro Zeile)",
+          "metric_include": "Metriken einschließen (ein Muster pro Zeile)",
+          "metric_exclude": "Metriken ausschließen (ein Muster pro Zeile)"
         },
         "data_description": {
+          "filter_ignore_case": "Wenn aktiv, trifft web-* auch WEB-01. Gilt für Globs und reguläre Ausdrücke.",
           "host_include": "Nur Hosts, die mindestens einem Muster entsprechen, werden übernommen. Leer = alle Hosts.",
           "host_exclude": "Hosts, die einem Muster entsprechen, werden verworfen - auch wenn ein Include-Muster passen würde.",
           "service_include": "Nur Services, deren Beschreibung mindestens einem Muster entspricht, werden übernommen. Leer = alle Services.",
-          "service_exclude": "Services, deren Beschreibung einem Muster entspricht, werden verworfen."
+          "service_exclude": "Services, deren Beschreibung einem Muster entspricht, werden verworfen.",
+          "metric_include": "Nur Performance-Metriken, deren Name mindestens einem Muster entspricht, bekommen einen Sensor, z. B. fs_used* oder re:^if_.*_out$. Leer = alle Metriken.",
+          "metric_exclude": "Performance-Metriken, deren Name einem Muster entspricht, bekommen keinen Sensor."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Ungültiger regulärer Ausdruck: {invalid_pattern}. Korrigiere das Muster nach re: oder entferne das Präfix re:, um es als Glob zu verwenden."
     }
   },
   "services": {

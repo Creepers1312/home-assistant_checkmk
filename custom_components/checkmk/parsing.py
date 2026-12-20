@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterable
-from fnmatch import fnmatchcase
+from dataclasses import dataclass
+from fnmatch import translate
 from typing import Any
 
 # Number followed by an optional unit, e.g. "0.05ms", "90%", "1024".
@@ -100,17 +101,83 @@ def extract_macs(services: Iterable[dict[str, Any]]) -> set[str]:
     return macs
 
 
-def matches_filter(
-    name: str, includes: list[str], excludes: list[str]
-) -> bool:
-    """Decide whether ``name`` passes an include/exclude glob filter.
+REGEX_PREFIX = "re:"
 
-    Empty ``includes`` means "match anything"; excludes always win over
-    includes. Patterns are shell-style globs (``*``, ``?``, ``[abc]``) and
-    case-sensitive, matching Checkmk's host/service naming.
+
+def _compile_pattern(pattern: str, ignore_case: bool) -> re.Pattern[str]:
+    """Compile one filter pattern into a regex usable with ``.search``.
+
+    ``re:``-prefixed patterns are taken verbatim (unanchored, like
+    ``re.search``); everything else is a shell glob that must match the whole
+    name, exactly like ``fnmatch``.
     """
-    if includes and not any(fnmatchcase(name, pattern) for pattern in includes):
-        return False
-    if any(fnmatchcase(name, pattern) for pattern in excludes):
-        return False
-    return True
+    flags = re.IGNORECASE if ignore_case else 0
+    if pattern.startswith(REGEX_PREFIX):
+        return re.compile(pattern[len(REGEX_PREFIX) :], flags)
+    return re.compile(r"\A" + translate(pattern), flags)
+
+
+def invalid_patterns(patterns: Iterable[str]) -> list[str]:
+    """Return the ``re:`` patterns that are not valid regular expressions."""
+    invalid: list[str] = []
+    for pattern in patterns:
+        if not pattern.startswith(REGEX_PREFIX):
+            continue
+        try:
+            re.compile(pattern[len(REGEX_PREFIX) :])
+        except re.error:
+            invalid.append(pattern)
+    return invalid
+
+
+@dataclass(frozen=True)
+class NameFilter:
+    """Include/exclude filter over names (hosts, services, metrics).
+
+    Empty ``include`` means "match anything"; ``exclude`` always wins.
+    """
+
+    include: tuple[re.Pattern[str], ...] = ()
+    exclude: tuple[re.Pattern[str], ...] = ()
+
+    @classmethod
+    def from_patterns(
+        cls,
+        include: Iterable[str] | None = None,
+        exclude: Iterable[str] | None = None,
+        *,
+        ignore_case: bool = False,
+    ) -> NameFilter:
+        """Build a filter from raw pattern strings.
+
+        Raises ``re.error`` for an invalid ``re:`` pattern; callers that take
+        user input should run :func:`invalid_patterns` first.
+        """
+        return cls(
+            include=tuple(_compile_pattern(p, ignore_case) for p in include or ()),
+            exclude=tuple(_compile_pattern(p, ignore_case) for p in exclude or ()),
+        )
+
+    def matches(self, name: str) -> bool:
+        """Return True when ``name`` passes the filter."""
+        if self.include and not any(p.search(name) for p in self.include):
+            return False
+        return not any(p.search(name) for p in self.exclude)
+
+
+def matches_filter(
+    name: str,
+    includes: list[str],
+    excludes: list[str],
+    *,
+    ignore_case: bool = False,
+) -> bool:
+    """Decide whether ``name`` passes an include/exclude filter.
+
+    Patterns are shell globs (``*``, ``?``, ``[abc]``) or, with a ``re:``
+    prefix, regular expressions. Empty ``includes`` means "match anything";
+    excludes always win over includes. Case-sensitive unless ``ignore_case``.
+    """
+    return NameFilter.from_patterns(
+        includes, excludes, ignore_case=ignore_case
+    ).matches(name)

@@ -29,17 +29,23 @@ from homeassistant.helpers.selector import (
 from .api import CheckmkAuthError, CheckmkClient, CheckmkConnectionError
 from .const import (
     CONF_CREATE_METRIC_SENSORS,
+    CONF_FILTER_IGNORE_CASE,
     CONF_HOST_EXCLUDE,
     CONF_HOST_INCLUDE,
+    CONF_METRIC_EXCLUDE,
+    CONF_METRIC_INCLUDE,
     CONF_SERVICE_EXCLUDE,
     CONF_SERVICE_INCLUDE,
     DEFAULT_CREATE_METRIC_SENSORS,
+    DEFAULT_FILTER_IGNORE_CASE,
     DEFAULT_PATTERN_LIST,
     DEFAULT_SCAN_INTERVAL,
     DEFAULT_VERIFY_SSL,
     DOMAIN,
     MIN_SCAN_INTERVAL,
+    PATTERN_OPTIONS,
 )
+from .parsing import invalid_patterns, parse_pattern_list
 
 _PATTERN_SELECTOR = TextSelector(TextSelectorConfig(multiline=True))
 
@@ -53,6 +59,25 @@ STEP_USER_SCHEMA = vol.Schema(
         vol.Optional(CONF_VERIFY_SSL, default=DEFAULT_VERIFY_SSL): bool,
     }
 )
+
+
+def _validate_patterns(
+    user_input: Mapping[str, Any],
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Reject invalid ``re:`` patterns in the filter fields of ``user_input``.
+
+    Returns ``(errors, description_placeholders)``; the placeholder names the
+    first offending pattern so the error message can quote it.
+    """
+    errors: dict[str, str] = {}
+    bad: list[str] = []
+    for key in PATTERN_OPTIONS:
+        if key not in user_input:
+            continue
+        if invalid := invalid_patterns(parse_pattern_list(user_input[key])):
+            errors[key] = "invalid_regex"
+            bad.extend(invalid)
+    return errors, {"invalid_pattern": bad[0] if bad else ""}
 
 
 async def _validate_input(hass, data: Mapping[str, Any]) -> None:
@@ -73,6 +98,7 @@ class CheckmkConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle the UI configuration flow for Checkmk."""
 
     VERSION = 1
+    MINOR_VERSION = 2
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -152,10 +178,20 @@ class CheckmkOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Manage the integration options."""
+        errors: dict[str, str] = {}
+        placeholders: dict[str, str] = {"invalid_pattern": ""}
         if user_input is not None:
-            return self.async_create_entry(data=user_input)
+            errors, placeholders = _validate_patterns(user_input)
+            if not errors:
+                return self.async_create_entry(data=user_input)
 
-        options = self.config_entry.options
+        options = {**self.config_entry.options, **(user_input or {})}
+
+        def _pattern(key: str) -> vol.Optional:
+            return vol.Optional(
+                key, default=options.get(key, DEFAULT_PATTERN_LIST)
+            )
+
         schema = vol.Schema(
             {
                 vol.Optional(
@@ -169,25 +205,22 @@ class CheckmkOptionsFlow(OptionsFlow):
                     ),
                 ): bool,
                 vol.Optional(
-                    CONF_HOST_INCLUDE,
-                    default=options.get(CONF_HOST_INCLUDE, DEFAULT_PATTERN_LIST),
-                ): _PATTERN_SELECTOR,
-                vol.Optional(
-                    CONF_HOST_EXCLUDE,
-                    default=options.get(CONF_HOST_EXCLUDE, DEFAULT_PATTERN_LIST),
-                ): _PATTERN_SELECTOR,
-                vol.Optional(
-                    CONF_SERVICE_INCLUDE,
+                    CONF_FILTER_IGNORE_CASE,
                     default=options.get(
-                        CONF_SERVICE_INCLUDE, DEFAULT_PATTERN_LIST
+                        CONF_FILTER_IGNORE_CASE, DEFAULT_FILTER_IGNORE_CASE
                     ),
-                ): _PATTERN_SELECTOR,
-                vol.Optional(
-                    CONF_SERVICE_EXCLUDE,
-                    default=options.get(
-                        CONF_SERVICE_EXCLUDE, DEFAULT_PATTERN_LIST
-                    ),
-                ): _PATTERN_SELECTOR,
+                ): bool,
+                _pattern(CONF_HOST_INCLUDE): _PATTERN_SELECTOR,
+                _pattern(CONF_HOST_EXCLUDE): _PATTERN_SELECTOR,
+                _pattern(CONF_SERVICE_INCLUDE): _PATTERN_SELECTOR,
+                _pattern(CONF_SERVICE_EXCLUDE): _PATTERN_SELECTOR,
+                _pattern(CONF_METRIC_INCLUDE): _PATTERN_SELECTOR,
+                _pattern(CONF_METRIC_EXCLUDE): _PATTERN_SELECTOR,
             }
         )
-        return self.async_show_form(step_id="init", data_schema=schema)
+        return self.async_show_form(
+            step_id="init",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders=placeholders,
+        )

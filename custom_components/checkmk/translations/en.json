@@ -39,22 +39,31 @@
     "step": {
       "init": {
         "title": "Checkmk options",
-        "description": "Filters use shell-style globs (* ? [abc]), one per line. Empty include means include everything; excludes always win. Entities for hosts/services that no longer match stay in the registry as unavailable until you remove them.",
+        "description": "Filters take one pattern per line. Plain patterns are shell-style globs (* ? [abc]) matching the whole name; patterns starting with re: are regular expressions (searched anywhere in the name, use ^ and $ to anchor). Empty include means include everything; excludes always win.",
         "data": {
           "scan_interval": "Update interval (seconds)",
           "create_metric_sensors": "Create sensors for service performance metrics",
-          "host_include": "Include hosts (glob patterns, one per line)",
-          "host_exclude": "Exclude hosts (glob patterns, one per line)",
-          "service_include": "Include services (glob patterns, one per line)",
-          "service_exclude": "Exclude services (glob patterns, one per line)"
+          "filter_ignore_case": "Ignore upper/lower case in filters",
+          "host_include": "Include hosts (one pattern per line)",
+          "host_exclude": "Exclude hosts (one pattern per line)",
+          "service_include": "Include services (one pattern per line)",
+          "service_exclude": "Exclude services (one pattern per line)",
+          "metric_include": "Include metrics (one pattern per line)",
+          "metric_exclude": "Exclude metrics (one pattern per line)"
         },
         "data_description": {
+          "filter_ignore_case": "When enabled, web-* also matches WEB-01. Applies to globs and regular expressions.",
           "host_include": "Only hosts matching at least one pattern are exposed. Leave empty to include all hosts.",
           "host_exclude": "Hosts matching any pattern are dropped, even when an include pattern would match.",
           "service_include": "Only services whose description matches at least one pattern are exposed. Leave empty to include all services.",
-          "service_exclude": "Services whose description matches any pattern are dropped."
+          "service_exclude": "Services whose description matches any pattern are dropped.",
+          "metric_include": "Only performance metrics whose name matches at least one pattern get a sensor, e.g. fs_used* or re:^if_.*_out$. Leave empty to include all metrics.",
+          "metric_exclude": "Performance metrics whose name matches any pattern get no sensor."
         }
       }
+    },
+    "error": {
+      "invalid_regex": "Invalid regular expression: {invalid_pattern}. Fix the pattern after re: or remove the re: prefix to use it as a glob."
     }
   },
   "services": {

@@ -167,6 +167,8 @@ async def async_setup_entry(
 
             if create_metrics:
                 for metric in parse_perf_data(service.get("perf_data")):
+                    if not coordinator.filters.metric_passes(metric):
+                        continue
                     metric_key = (*key, metric)
                     if metric_key not in known_metrics:
                         known_metrics.add(metric_key)

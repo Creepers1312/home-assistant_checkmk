@@ -184,11 +184,28 @@ class TestOptionsFlow:
             },
         )
         assert result["type"] == FlowResultType.CREATE_ENTRY
-        assert entry.options == {
-            "scan_interval": 120,
-            "create_metric_sensors": False,
-            "host_include": "web-*\ndb-*",
-            "host_exclude": "",
-            "service_include": "",
-            "service_exclude": "NTP*\nCheck_MK Discovery",
-        }
+        assert entry.options["scan_interval"] == 120
+        assert entry.options["create_metric_sensors"] is False
+        assert entry.options["host_include"] == "web-*\ndb-*"
+        assert entry.options["service_exclude"] == "NTP*\nCheck_MK Discovery"
+        assert entry.options["filter_ignore_case"] is False
+        assert entry.options["metric_include"] == ""
+
+    async def test_invalid_regex_is_rejected(self, hass: HomeAssistant) -> None:
+        entry = MockConfigEntry(
+            domain=DOMAIN,
+            unique_id=VALID_INPUT[CONF_URL].lower(),
+            data=VALID_INPUT,
+            options={},
+        )
+        entry.add_to_hass(hass)
+
+        result = await hass.config_entries.options.async_init(entry.entry_id)
+        result = await hass.config_entries.options.async_configure(
+            result["flow_id"],
+            {"host_include": "web-*\nre:([a-", "metric_exclude": "re:ok"},
+        )
+        assert result["type"] == FlowResultType.FORM
+        assert result["errors"] == {"host_include": "invalid_regex"}
+        assert result["description_placeholders"]["invalid_pattern"] == "re:([a-"
+        assert entry.options == {}
