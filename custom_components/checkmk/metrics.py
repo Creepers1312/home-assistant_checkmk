@@ -33,7 +33,11 @@ from homeassistant.const import (
     PERCENTAGE,
     EntityCategory,
     UnitOfDataRate,
+    UnitOfElectricCurrent,
+    UnitOfElectricPotential,
+    UnitOfFrequency,
     UnitOfInformation,
+    UnitOfPower,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -66,6 +70,11 @@ _BYTES_PER_SECOND = MetricSpec(
 _SECONDS = MetricSpec(
     unit=UnitOfTime.SECONDS,
     device_class=SensorDeviceClass.DURATION,
+)
+_WATT = MetricSpec(unit=UnitOfPower.WATT, device_class=SensorDeviceClass.POWER)
+_CELSIUS = MetricSpec(
+    unit=UnitOfTemperature.CELSIUS,
+    device_class=SensorDeviceClass.TEMPERATURE,
 )
 _RATE = MetricSpec()  # plain number, semantically "per second" but unitless in HA
 _COUNT = MetricSpec()
@@ -213,16 +222,67 @@ METRIC_SPECS: Final[dict[str, MetricSpec]] = {
     "LAST_ACK": _COUNT,
     "SYN_RECV": _COUNT,
     "SYN_SENT": _COUNT,
-    # ----- Temperature ------------------------------------------------------
-    "temp": MetricSpec(
-        unit=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
+    # ----- Environment / electrical -----------------------------------------
+    "temp": _CELSIUS,
+    "temperature": _CELSIUS,
+    "humidity": MetricSpec(
+        unit=PERCENTAGE, device_class=SensorDeviceClass.HUMIDITY
     ),
-    "temperature": MetricSpec(
-        unit=UnitOfTemperature.CELSIUS,
-        device_class=SensorDeviceClass.TEMPERATURE,
+    "power": _WATT,
+    "power_w": _WATT,
+    "voltage": MetricSpec(
+        unit=UnitOfElectricPotential.VOLT,
+        device_class=SensorDeviceClass.VOLTAGE,
+    ),
+    "current": MetricSpec(
+        unit=UnitOfElectricCurrent.AMPERE,
+        device_class=SensorDeviceClass.CURRENT,
+    ),
+    "frequency": MetricSpec(
+        unit=UnitOfFrequency.HERTZ,
+        device_class=SensorDeviceClass.FREQUENCY,
     ),
 }
+
+
+def _duration(unit: str) -> MetricSpec:
+    return MetricSpec(unit=unit, device_class=SensorDeviceClass.DURATION)
+
+
+def _size(unit: str) -> MetricSpec:
+    return MetricSpec(unit=unit, device_class=SensorDeviceClass.DATA_SIZE)
+
+
+# Fallback for metric names that are not in ``METRIC_SPECS`` but carry a unit
+# suffix in the perfdata token itself (Nagios UOMs plus a few that Checkmk
+# plugins emit in the wild). Nagios' ``KB``/``MB``/... are decimal prefixes.
+UNIT_SUFFIX_SPECS: Final[dict[str, MetricSpec]] = {
+    "%": _PCT,
+    "s": _duration(UnitOfTime.SECONDS),
+    "ms": _duration(UnitOfTime.MILLISECONDS),
+    "us": _duration(UnitOfTime.MICROSECONDS),
+    "B": _size(UnitOfInformation.BYTES),
+    "KB": _size(UnitOfInformation.KILOBYTES),
+    "kB": _size(UnitOfInformation.KILOBYTES),
+    "MB": _size(UnitOfInformation.MEGABYTES),
+    "GB": _size(UnitOfInformation.GIGABYTES),
+    "TB": _size(UnitOfInformation.TERABYTES),
+    "W": _WATT,
+    "°C": _CELSIUS,
+}
+
+
+def spec_for(metric: str, unit_suffix: str | None = None) -> MetricSpec | None:
+    """Return the HA metadata for a metric, or ``None`` if nothing is known.
+
+    The name-based catalog wins over the perfdata unit suffix: Checkmk's own
+    metric registry knows better than whatever a plugin printed.
+    """
+    if (spec := METRIC_SPECS.get(metric)) is not None:
+        return spec
+    if unit_suffix:
+        return UNIT_SUFFIX_SPECS.get(unit_suffix)
+    return None
 
 
 # --- Visibility policy -----------------------------------------------------

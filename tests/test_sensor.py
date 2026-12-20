@@ -175,3 +175,47 @@ class TestMetricFilter:
         prefix = f"{entry.entry_id}_metric_web_01_"
         metric_ids = {u.removeprefix(prefix) for u in unique_ids if u.startswith(prefix)}
         assert metric_ids == {"filesystem_fs_used_percent", "temperature_temp"}
+
+
+class TestUnitFallback:
+    async def test_unknown_metric_uses_perfdata_suffix(
+        self, hass: HomeAssistant, mock_client: MagicMock
+    ) -> None:
+        SERVICES_WITH_SUFFIX = [
+            {
+                "host_name": "web-01",
+                "description": "PING",
+                "state": 0,
+                "perf_data": "rta=0.5ms;200ms;500ms;0 pl=0%;80;100 raw=7furlongs",
+            }
+        ]
+        mock_client.async_get_services.return_value = SERVICES_WITH_SUFFIX
+        entry = MockConfigEntry(
+            domain=DOMAIN, data=ENTRY_DATA, version=1, minor_version=2
+        )
+        entry.add_to_hass(hass)
+        registry = er.async_get(hass)
+        for metric in ("rta", "pl", "raw"):
+            registry.async_get_or_create(
+                "sensor",
+                DOMAIN,
+                f"{entry.entry_id}_metric_web_01_ping_{metric}",
+                config_entry=entry,
+            )
+        mock_client.async_get_hosts.return_value = HOSTS
+        with patch(
+            "custom_components.checkmk.CheckmkClient", return_value=mock_client
+        ):
+            assert await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+
+        rta = hass.states.get(_entity_id(hass, entry, "metric_web_01_ping_rta"))
+        assert rta.attributes["device_class"] == "duration"
+        assert rta.attributes["state_class"] == "measurement"
+        assert rta.attributes["crit"] == 500.0
+        pl = hass.states.get(_entity_id(hass, entry, "metric_web_01_ping_pl"))
+        assert pl.attributes["unit_of_measurement"] == "%"
+        raw = hass.states.get(_entity_id(hass, entry, "metric_web_01_ping_raw"))
+        assert raw.attributes["unit_of_measurement"] == "furlongs"
+        assert "device_class" not in raw.attributes
+        assert raw.attributes["state_class"] == "measurement"

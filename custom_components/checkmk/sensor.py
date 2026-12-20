@@ -13,7 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import CONF_URL, PERCENTAGE
+from homeassistant.const import CONF_URL
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -29,14 +29,8 @@ from .const import (
     SERVICE_STATE,
 )
 from .coordinator import CheckmkCoordinator
-from .metrics import METRIC_SPECS, visibility_for
+from .metrics import METRIC_SPECS, MetricSpec, spec_for, visibility_for
 from .parsing import PerfValue, parse_perf_data, parse_perf_data_full
-
-# Maps a literal perfdata unit suffix (rare - most Checkmk metrics omit it) to
-# the corresponding Home Assistant unit. Used as a last-resort fallback when
-# ``METRIC_SPECS`` has no entry for the metric name.
-_UNIT_MAP = {"%": PERCENTAGE}
-
 
 @dataclass(frozen=True, kw_only=True)
 class CheckmkSummaryDescription(SensorEntityDescription):
@@ -332,8 +326,6 @@ class CheckmkServiceSensor(CheckmkBaseEntity, SensorEntity):
 class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
     """Reports a single numeric performance metric of a service."""
 
-    _attr_state_class = SensorStateClass.MEASUREMENT
-
     def __init__(
         self,
         coordinator: CheckmkCoordinator,
@@ -353,17 +345,9 @@ class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
         )
         self._attr_device_info = self._host_device(host)
 
-        # Apply known metric metadata at init time so HA's frontend can pick
-        # up unit, device class and long-term statistics behaviour without
-        # waiting for the first value to arrive.
-        if (spec := METRIC_SPECS.get(metric)) is not None:
-            if spec.device_class is not None:
-                self._attr_device_class = spec.device_class
-            if spec.state_class is not None:
-                self._attr_state_class = spec.state_class
-            self._spec_unit = spec.unit
-        else:
-            self._spec_unit = None
+        # Catalog metadata is known before the first value arrives; metrics
+        # outside the catalog fall back to their perfdata unit suffix.
+        self._catalog_spec = METRIC_SPECS.get(metric)
 
         # Three-tier visibility: most metrics land in the "Diagnostic"
         # section, only a small whitelist of dashboard-worthy metrics goes to
@@ -393,18 +377,35 @@ class CheckmkMetricSensor(CheckmkBaseEntity, SensorEntity):
         perf = self._perf
         return perf.value if perf else None
 
+    def _spec(self) -> MetricSpec | None:
+        """Return the catalog spec, or the one implied by the unit suffix."""
+        if self._catalog_spec is not None:
+            return self._catalog_spec
+        perf = self._perf
+        return spec_for(self._metric, perf.unit if perf else None)
+
+    @property
+    def device_class(self) -> SensorDeviceClass | None:
+        """Return the device class from the catalog or the unit suffix."""
+        spec = self._spec()
+        return spec.device_class if spec else None
+
+    @property
+    def state_class(self) -> SensorStateClass | None:
+        """Return the state class; numeric metrics default to measurement."""
+        spec = self._spec()
+        return spec.state_class if spec else SensorStateClass.MEASUREMENT
+
     @property
     def native_unit_of_measurement(self) -> str | None:
         """Return the unit for this metric.
 
-        Order: known metric (catalog) -> perfdata suffix -> mapped suffix -> None.
+        Order: catalog entry -> known perfdata suffix -> raw suffix -> None.
         """
-        if self._spec_unit is not None:
-            return self._spec_unit
+        if (spec := self._spec()) is not None and spec.unit is not None:
+            return spec.unit
         perf = self._perf
-        if not perf or not perf.unit:
-            return None
-        return _UNIT_MAP.get(perf.unit, perf.unit)
+        return perf.unit if perf and perf.unit else None
 
     @property
     def extra_state_attributes(self) -> dict[str, float] | None:
