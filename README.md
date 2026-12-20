@@ -383,9 +383,8 @@ state is:
 - [x] CI: `hassfest` and `hacs/action` (category `integration`) run on
       every push and pull request.
 - [x] Release workflow and CHANGELOG.
-- [ ] **At least one full (non-pre-release) GitHub release.** So far
-      only release candidates exist — publish `v0.6.0` as a normal
-      release.
+- [x] At least one full (non-pre-release) GitHub release (`v0.4.0`).
+      Promote `v0.6.0-rc.1` to `v0.6.0` once it has been tested.
 - [ ] `hacs/action` must pass **without** any `ignore:` entries on the
       default branch (check the latest Validate run after merging).
 - [ ] Repository settings on GitHub: public, not archived, issues

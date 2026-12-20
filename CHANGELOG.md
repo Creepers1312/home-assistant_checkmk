@@ -9,7 +9,7 @@ GitHub release notes, so keep the `## [X.Y.Z] - YYYY-MM-DD` headings.
 
 ## [Unreleased]
 
-## [0.6.0] - 2026-12-20
+## [0.6.0-rc.1] - 2026-12-20
 
 ### Added
 - Filter patterns prefixed with `re:` are regular expressions; plain
@@ -51,36 +51,57 @@ GitHub release notes, so keep the `## [X.Y.Z] - YYYY-MM-DD` headings.
 
 ## [0.4.0] - 2026-05-24
 
-### Added
-- Host and service include/exclude glob filters in the options flow.
+Promotes 0.4.0-rc.2 unchanged.
+
+## [0.4.0-rc.2] - 2026-05-24
+
+### Changed
+- Trimmed the diagnostic-visible metric tier.
+- README rewritten in English for the new entity model.
+
+## [0.4.0-rc.1] - 2026-05-24
 
 ### Changed
 - **Breaking:** one entity per Checkmk service (enum status sensor).
   The per-service problem binary sensors were removed.
-- Trimmed the diagnostic-visible metric tier.
 
-## [0.3.0] - 2026-05-23
+## [0.3.0] - 2026-05-24
+
+### Added
+- Host and service include/exclude glob filters in the options flow.
+
+## [0.2.5] - 2026-05-23
+
+### Changed
+- Brand assets duplicated into the integration root.
+
+## [0.2.4] - 2026-05-23
+
+### Added
+- Three-tier visibility policy for metric sensors.
+
+## [0.2.3] - 2026-05-23
 
 ### Added
 - Perfdata metric names are mapped to Home Assistant units and device
   classes (`METRIC_SPECS`).
-- Three-tier visibility policy for metric sensors.
 
 ### Removed
 - `reschedule_check` service - the Checkmk REST API does not offer it.
 
+## [0.2.2] - 2026-05-23
+
+### Fixed
+- hassfest, HACS and test failures in CI.
+
 ## [0.2.1] - 2026-05-23
 
 ### Added
-- Binary sensors, `checkmk.acknowledge` and `checkmk.schedule_downtime`
-  services, tests and CI.
-- Bundled brand icon and logo.
+- Initial public version: config flow, host/service/summary sensors,
+  binary sensors, `checkmk.acknowledge` and `checkmk.schedule_downtime`,
+  brand icon and logo, tests and CI.
 
-## [0.1.0] - 2026-05-22
-
-### Added
-- Initial release: config flow, host/service/summary sensors.
-
-[Unreleased]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.6.0...HEAD
-[0.6.0]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.5.0-rc.1...v0.6.0
-[0.5.0-rc.1]: https://github.com/Creepers1312/home-assistant_checkmk/releases/tag/v0.5.0-rc.1
+[Unreleased]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.6.0-rc.1...HEAD
+[0.6.0-rc.1]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.5.0-rc.1...v0.6.0-rc.1
+[0.5.0-rc.1]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.4.0...v0.5.0-rc.1
+[0.4.0]: https://github.com/Creepers1312/home-assistant_checkmk/compare/v0.3.0...v0.4.0
